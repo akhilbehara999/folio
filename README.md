@@ -6,7 +6,7 @@
 
 **Play the same local track on nearby Android phones.** One phone hosts the room, friends join with a QR code or six-digit room code, and the host controls playback for everyone. No account or internet connection is needed once the phones are on the same hotspot or Wi-Fi.
 
-**[↓ Download Android APK](https://github.com/akhilbehara999/sound-circle/releases/download/v1.0.0/Sound-Circle-1.0.0.apk)** · **[View v1.0.0 release](https://github.com/akhilbehara999/sound-circle/releases/tag/v1.0.0)** · [All releases](https://github.com/akhilbehara999/sound-circle/releases)
+**[↓ Download Android APK](https://github.com/akhilbehara999/sound-circle-downloads/releases/download/v1.0.0/Sound-Circle-1.0.0.apk)** · **[View v1.0.0 release](https://github.com/akhilbehara999/sound-circle-downloads/releases/tag/v1.0.0)** · [All releases](https://github.com/akhilbehara999/sound-circle-downloads/releases)
 
 **Android 7.0+** · **Signed APK** · **v1.0.0 preview**
 
