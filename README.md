@@ -1,28 +1,47 @@
+<p align="center">
+  <img src="./sound-circle-banner.svg" alt="Sound Circle · One track. Every phone." width="880">
+</p>
+
 # Sound Circle
 
-**One track. Every phone.** Sound Circle plays one local music track across Android phones on the same hotspot or Wi-Fi network. It uses no accounts, cloud service, or internet connection for playback.
+**Play the same local track on nearby Android phones.** One phone hosts the room, friends join with a QR code or six-digit room code, and the host controls playback for everyone. No account or internet connection is needed once the phones are on the same hotspot or Wi-Fi.
 
-## Install and try it
+**[↓ Download Android APK](https://github.com/akhilbehara999/sound-circle/releases/download/v1.0.0/Sound-Circle-1.0.0.apk)** · **[View v1.0.0 release](https://github.com/akhilbehara999/sound-circle/releases/tag/v1.0.0)** · [All releases](https://github.com/akhilbehara999/sound-circle/releases)
 
-Download the signed `Sound-Circle-1.0.0.apk` from **Releases** on an Android 7.0+ device. Android may ask you to allow installation from the app that opened the APK.
+**Android 7.0+** · **Signed APK** · **v1.0.0 preview**
 
-1. Turn on the host phone's hotspot, or put all phones on the same Wi-Fi. Guests connect to that network in Android settings.
-2. On the host, tap **Host a room → Create room**. Guests open **Join a room**, then scan the host's QR or enter the six-digit room code.
-3. On the host, tap **Continue to player**. Select **Sample track**, or choose an audio file up to 30 MB. Tap **Play**. The host can pause, seek, and end the room.
-4. Keep the app open on all phones for the first test. There is no support for capturing Spotify, YouTube, or other apps' audio.
+## Quick start
 
-## Architecture
+1. **Connect.** Install the APK on both phones and connect them to the same Wi-Fi or the host phone’s hotspot.
+2. **Host and join.** On the first phone, tap **Host a room → Create room**. On the second, tap **Join a room** and scan the host’s QR code or enter its six-digit code.
+3. **Play.** On the host phone, tap **Continue to player**, select **Sample track** (the included *Night Drive* tune) or choose a local audio file up to 30 MB, then tap **Play**.
 
-- `MainActivity.java`: Android screens, Wi-Fi settings handoff, host and listener workflows.
-- `Room.java`: UDP room discovery and a small, versioned TCP protocol. Only the selected track is available to peers who know the room code.
-- `Player.java`: native Android playback. Guests buffer the track and estimate their clock offset from round-trip measurements. The host schedules starts slightly in the future, and listeners correct larger drift.
-- `ScannerView.java`: local camera QR scanner using ZXing. Camera permission is optional; the room code is the fallback.
+Android may ask you to allow installs from the browser or file manager that opened the APK. Camera permission is only needed for scanning; the room code works without it.
 
-This is an early local-network release, not an exact hardware-level audio sync guarantee. Different speakers, Bluetooth, phone power management, and Wi-Fi isolation can affect timing. The first release uses app-private temporary files for audio; those files are cleaned up on leaving the room or relaunching the app. The protocol isn't encrypted; only use it on a trusted local network, and only share audio you're allowed to share. No automatic hotspot toggle, background playback service, iOS, or external streaming.
+## What’s included
+
+| Feature | How it works |
+| --- | --- |
+| Local listening rooms | The host starts a room over a shared hotspot or Wi-Fi. |
+| QR and code invites | Guests connect to the network in Android settings, then join in the app. |
+| Group playback | The host plays, pauses, and seeks. Guests buffer the same file and follow the host’s playback timing. |
+| Local audio and sample track | Play a file you have permission to share or use the included sample to test. |
+
+> **Preview limits:** Keep the app open on both phones for your first test. The network protocol tests passed, but camera scanning and speaker timing haven’t been verified on two physical phones. The app doesn’t capture Spotify or YouTube audio, and it doesn’t encrypt traffic on the local network. Use a trusted hotspot or Wi-Fi.
+
+## How it works
+
+Sound Circle is a native Android app written in Java. It uses UDP to discover rooms, TCP to transfer the selected track and playback state, Android’s MediaPlayer for audio, and ZXing for QR codes. The host schedules playback ahead of time; guests estimate the difference between their clock and the host’s clock to follow that schedule.
+
+| Code | Responsibility |
+| --- | --- |
+| [Android app](app/src/main/java/app/soundcircle/android) | Screens, QR scanning, room hosting, and playback |
+| [Build scripts](scripts) | Generate the sample track, build the APK, and sign it |
+| [Protocol tests](tests) | Discovery, invalid codes, file transfer, playback timing, and disconnects |
 
 ## Build from source
 
-Use JDK 17, Python 3, `curl`, `zip`, and the Android SDK with Platform 35 and Build Tools 36.0.0. Run in Bash (Linux/WSL):
+Use Linux or WSL with JDK 17, Python 3, curl, zip, and the Android SDK (Platform 35 and Build Tools 36.0.0).
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
@@ -30,8 +49,6 @@ bash scripts/test.sh
 bash scripts/build.sh
 ```
 
-The APK is written to `build/Sound-Circle-1.0.0.apk`. The build script checks the ZXing binary hash before use and generates the included original sample tune locally. For your own build it generates a local signing key unless you set `SIGNING_KEYSTORE`, `SIGNING_PASSWORD_FILE`, and optionally `SIGNING_ALIAS`. Keep signing files out of Git. A local build signed with a different key won't install as an update over the published APK.
+The APK is created at `build/Sound-Circle-1.0.0.apk`. The script generates a local signing key by default. If you supply `SIGNING_KEYSTORE`, `SIGNING_PASSWORD_FILE`, and optionally `SIGNING_ALIAS`, keep those files out of Git. An APK signed with a different key cannot update the published APK in place.
 
-## Verification
-
-The local protocol smoke test covers discovery, rejected codes, membership, byte-for-byte audio transfer, scheduled starts, pause, seek, and disconnect. The release APK is signed and verified. Playback alignment, hotspot compatibility, and camera scanning still need a two-phone Android test.
+[Third-party notices](docs/THIRD_PARTY_NOTICES.txt)
