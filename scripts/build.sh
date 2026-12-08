@@ -32,6 +32,6 @@ if [[ ! -f "$key" ]]; then
         -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Sound Circle Android"
 fi
 "$tools/apksigner" sign --ks "$key" --ks-pass "file:$password" --ks-key-alias "$alias" \
-    --out "$out/Sound-Circle-1.0.0.apk" "$out/aligned.apk"
-"$tools/apksigner" verify "$out/Sound-Circle-1.0.0.apk"
-echo "$out/Sound-Circle-1.0.0.apk"
+    --out "$out/Sound-Circle-1.1.0.apk" "$out/aligned.apk"
+"$tools/apksigner" verify "$out/Sound-Circle-1.1.0.apk"
+echo "$out/Sound-Circle-1.1.0.apk"
