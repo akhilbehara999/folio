@@ -40,19 +40,37 @@ public final class MainActivity extends Activity {
     private Room room;
     private Room.Peer peer;
     private Room.State latest;
-    private boolean joining, busy, scrubbing;
-    private int downloadedTrack, lifecycle, misses;
-    private long offset, bestTrip = Long.MAX_VALUE, offsetAge;
-    private File localFile;
+    private boolean joining, busy, scrubbing, waitForPhones, playAfterLoad;
+    private int downloadedTrack, hostTrack, lifecycle, misses;
+    private long offset, bestTrip = Long.MAX_VALUE, offsetAge, lastTest;
+    private String connectionHint = "", failedTrackHint = "";
+    private TextView queueStatus, controlStatus, guestNext;
+    private android.net.Network guestWifi;
+    private String joinCode, joinAddress;
+    private boolean retryAfterWifi;
+    private final Map<Integer, File> received = new HashMap<>();
+    private final Map<Integer, Integer> transfers = new HashMap<>();
+    private final Set<Integer> fetching = new HashSet<>();
+    private final Map<File, PlaylistStore.Entry> localEntries = new LinkedHashMap<>();
+    private final List<File> hostFiles = new ArrayList<>();
+    private PlaylistStore playlists;
+    private static final int PICK_QUEUE=103, PICK_REQUEST=104;
     private final Runnable hostTick = new Runnable() {
         public void run() {
             if (room == null) return;
             Room.State s = room.snapshot();
-            if (s.playing && player.ready() && s.at(s.now) >= player.duration()) {
-                room.toggle(); room.seek(0); s = room.snapshot();
+            if (s.track != 0 && s.track != hostTrack && !busy) loadHostTrack(s.track);
+            if (waitForPhones && player.ready() && !busy && room.allReady()) {
+                waitForPhones=false;
+                if (!s.playing) room.toggle();
+                s=room.snapshot();
+            }
+            if (s.playing && hostTrack==s.track && player.ready() && !busy && s.at(s.now) >= player.duration()) {
+                if (!nextTrack(true)) {room.toggle();room.seek(0);}
+                s=room.snapshot();
             }
             drawState(s, 0);
-            ui.postDelayed(this, 300);
+            ui.postDelayed(this, 250);
         }
     };
     private final Runnable guestTick = () -> pollGuest();
@@ -64,6 +82,7 @@ public final class MainActivity extends Activity {
         setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);
         File[] stale = getCacheDir().listFiles();
         if (stale != null) for (File f : stale) if (f.getName().startsWith("sc-audio-")) f.delete();
+        playlists=new PlaylistStore(this);
         home();
     }
 
@@ -110,7 +129,7 @@ public final class MainActivity extends Activity {
 
     private void base(String key,String heading, Runnable back) {
         if (scanner != null) { scanner.stop(); scanner=null; }
-        screen=key;title=null;status=null;play=null;progress=null;clockText=null;
+        screen=key;title=null;status=null;play=null;progress=null;clockText=null;queueStatus=null;controlStatus=null;guestNext=null;
         ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setClipToPadding(false);
         scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff23182e,BG,0xff2a1829}));
         scroll.setOnApplyWindowInsetsListener((v, insets)->{
@@ -171,11 +190,11 @@ public final class MainActivity extends Activity {
     private void createRoom() {
         if (room != null) { invite(); return; }
         try {
-            room=new Room(Player::now); ui.post(hostTick); invite();
+            room=new Room(Player::now,getCacheDir()); startPlaybackService(); ui.post(hostTick); invite();
         } catch(IOException e) { status.setText("Could not create a room. Close any existing room and try again."); }
     }
     private void invite() {
-        base("invite","Invite friends",()->{ if (localFile != null) playerScreen(); else leaveConfirm(); });
+        base("invite","Invite friends",()->{ if (hostTrack != 0) playerScreen(); else leaveConfirm(); });
         boolean addressReady = hostAddress() != null;
         centered(addressReady?"●  Room ready":"●  Connect to Wi-Fi or turn on the hotspot",14,addressReady?GREEN:MUTED,22,true);
         String ip=hostAddress();
@@ -206,9 +225,9 @@ public final class MainActivity extends Activity {
     }
 
     private void joinScreen() {
-        base("join","Join a room",()->{lifecycle++;joining=false;home();});
+        base("join","Join a room",()->{lifecycle++;joining=false;retryAfterWifi=false;home();});
         centered("Join the host’s Wi-Fi first",21,INK,26,true);
-        button("Open Wi-Fi settings",false,12,()->openSettings(Settings.ACTION_WIFI_SETTINGS));
+        button("Open Wi-Fi settings",false,12,()->{retryAfterWifi=joinCode!=null;openSettings(Settings.ACTION_WIFI_SETTINGS);});
         button("Scan the host’s QR code",true,16,()->{
             if(checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) camera();
             else requestPermissions(new String[]{Manifest.permission.CAMERA},CAMERA);
@@ -250,7 +269,7 @@ public final class MainActivity extends Activity {
         if(joining) return;
         if(code==null||!code.matches("[0-9]{6}")) { status.setText("Enter the six-digit room code.");return; }
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(page.getWindowToken(),0);
-        joining=true;status.setText("Connecting…");int token=lifecycle;
+        joinCode=code;joinAddress=ip;joining=true;status.setText("Connecting…");int token=lifecycle;
         net.execute(()->{
             try {
                 android.net.Network wifi=wifiNetwork();
@@ -261,14 +280,14 @@ public final class MainActivity extends Activity {
                     addr=InetAddress.getByName(ip);
                 } else addr=Room.find(code,targets(wifi),Room.DISCOVERY,wifi::bindSocket);
                 Room.Peer candidate=new Room.Peer(addr,Room.PORT,code,wifi.getSocketFactory());
-                long before=Player.now();Room.State s=candidate.poll();long after=Player.now();
+                long before=Player.now();Room.State s=candidate.poll(phoneName(),0,0,0,0);long after=Player.now();
                 ui.post(()->{
                     if(token!=lifecycle) { net.execute(()->{try{candidate.leave();}catch(IOException ignored){}}); return; }
-                    joining=false; peer=candidate; bestTrip=Long.MAX_VALUE; observeClock(s,before,after);
+                    joining=false; peer=candidate; guestWifi=wifi; bestTrip=Long.MAX_VALUE; observeClock(s,before,after); startPlaybackService();
                     playerScreen();drawState(s,offset); ui.post(guestTick);
                 });
             } catch(IOException|IllegalArgumentException e){
-                ui.post(()->{if(token==lifecycle){joining=false;status.setText("Couldn’t find the room. Connect to the host’s Wi-Fi, then check the code and retry.");}});
+                ui.post(()->{if(token==lifecycle){joining=false;status.setText(e.getMessage()==null?"Couldn’t find the room. Check Wi-Fi and the room code.":e.getMessage());}});
             }
         });
     }
@@ -279,41 +298,87 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private String phoneName() {
+        String name=Build.MODEL==null?"Listener":Build.MODEL.trim();
+        return name.isEmpty()?"Listener":name.substring(0,Math.min(40,name.length()));
+    }
+    private int transferPercent(int track) { return transfers.getOrDefault(track,0); }
     private void pollGuest() {
         Room.Peer p=peer; if(p==null)return;
+        Room.State current=latest;
+        int track=current==null?0:current.track, next=current==null?0:current.nextTrack;
+        int percent=track!=0 && downloadedTrack==track && player.ready()?100:Math.min(99,transferPercent(track));
+        int nextPercent=transferPercent(next), token=lifecycle;
+        android.net.Network previous=guestWifi;
         net.execute(()->{
+            android.net.Network wifi=wifiNetwork();
             try {
-                long before=Player.now();Room.State s=p.poll();long after=Player.now();
+                if(wifi==null)throw new IOException("Wi-Fi disconnected");
+                Room.Peer route=wifi.equals(previous)?p:p.withSocketFactory(wifi.getSocketFactory());
+                long before=Player.now();
+                Room.State st=route.poll(phoneName(),track,percent,next,nextPercent);
+                long after=Player.now();
                 ui.post(()->{
-                    if(peer!=p)return;
-                    misses=0;observeClock(s,before,after);
-                    if(s.track != downloadedTrack && !busy && s.track != 0) fetchTrack(p,s.track);
-                    drawState(s,offset);ui.postDelayed(guestTick,320);
+                    if(token!=lifecycle||peer==null)return;
+                    peer=route;guestWifi=wifi;misses=0;connectionHint="";observeClock(st,before,after);
+                    latest=st;
+                    if(st.track!=0 && st.track!=downloadedTrack){
+                        player.release();downloadedTrack=st.track;failedTrackHint="";
+                        if(received.containsKey(st.track)) openReceived(st.track);
+                    }
+                    if(st.track!=0 && !received.containsKey(st.track)) fetchTrack(route,st.track);
+                    if(st.nextTrack!=0 && !received.containsKey(st.nextTrack) && (st.track==0 || received.containsKey(st.track)))
+                        fetchTrack(route,st.nextTrack);
+                    Iterator<Map.Entry<Integer,File>> files=received.entrySet().iterator();
+                    while(files.hasNext()) {
+                        Map.Entry<Integer,File> f=files.next();
+                        if(f.getKey()!=st.track && f.getKey()!=st.nextTrack){f.getValue().delete();files.remove();}
+                    }
+                    transfers.keySet().removeIf(k->k!=st.track&&k!=st.nextTrack);
+                    drawState(st,offset);ui.postDelayed(guestTick,320);
                 });
             } catch(IOException e) {
                 ui.post(()->{
-                    if(peer!=p)return;
-                    if(++misses>=2){ player.silence();if(status!=null)status.setText("Trying to reconnect to the host…"); }
+                    if(token!=lifecycle||peer==null)return;
+                    if(++misses>=2){
+                        player.silence();
+                        connectionHint=wifi==null?"Wi-Fi disconnected. Rejoin the host’s network."
+                            :!wifi.equals(previous)?"Wi-Fi changed. Rejoin the host’s network."
+                            :"Host not responding. Ask if the room is still open.";
+                        if(status!=null)status.setText(connectionHint);
+                        PlaybackService.update(latest==null?"Sound Circle":latest.title,false,false);
+                    }
                     ui.postDelayed(guestTick,850);
                 });
             }
         });
     }
-    private void fetchTrack(Room.Peer p,int track) {
-        busy=true;player.release();
+    private void openReceived(int track) {
+        File f=received.get(track);
+        if(f==null)return;
+        player.load(f,()->{if(latest!=null && latest.track==track && connectionHint.isEmpty())drawState(latest,offset);},
+            ()->{failedTrackHint="This phone couldn’t play the file. Try another track.";transfers.put(track,0);
+                if(status!=null)status.setText(failedTrackHint);});
+    }
+    private void fetchTrack(Room.Peer route,int track) {
+        if(!fetching.add(track))return;
+        int token=lifecycle;
         net.execute(()->{
             File f=null;
             try {
-                f=File.createTempFile("sc-audio-",".media",getCacheDir()); p.download(track,f); File received=f;
+                f=File.createTempFile("sc-audio-",".media",getCacheDir());
+                route.download(track,f,n->ui.post(()->{if(token==lifecycle)transfers.put(track,n);}));
+                File downloaded=f;
                 ui.post(()->{
-                    if(peer!=p) {received.delete();return;}
-                    unlinkLocal();localFile=received;downloadedTrack=track;
-                    player.load(received,()->{busy=false;if(latest!=null && latest.track==track)drawState(latest,offset);},
-                        ()->{busy=false;if(status!=null) status.setText("This phone couldn’t play the file. Ask your host to choose another track.");});
+                    if(token!=lifecycle){downloaded.delete();return;}
+                    fetching.remove(track);
+                    if(latest==null || (track!=latest.track && track!=latest.nextTrack)){downloaded.delete();return;}
+                    received.put(track,downloaded);transfers.put(track,100);
+                    if(track==latest.track)openReceived(track);
                 });
             } catch(IOException e) {
                 if(f!=null)f.delete();
-                ui.post(()->{if(peer==p){busy=false;if(status!=null)status.setText("Track transfer interrupted. Retrying…");}});
+                ui.post(()->{if(token==lifecycle){fetching.remove(track);transfers.put(track,0);}});
             }
         });
     }
@@ -333,85 +398,362 @@ public final class MainActivity extends Activity {
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar b,int n,boolean user){if(user && clockText!=null)clockText.setText(format(n)+" / "+format(b.getMax()));}
             public void onStartTrackingTouch(SeekBar b){scrubbing=true;}
-            public void onStopTrackingTouch(SeekBar b){scrubbing=false;if(room!=null&&player.ready())room.seek(b.getProgress());}
+            public void onStopTrackingTouch(SeekBar b){scrubbing=false;if(latest==null||!canControl(latest))return;if(room!=null&&player.ready())room.seek(b.getProgress());else if(peer!=null)remoteControl("seek",b.getProgress());}
         });
+        play=action("Play",true,this::playControl);put(play,13);
         if(host){
-            play=action("Play",true,()->{if(room!=null&&player.ready()){room.toggle();drawState(room.snapshot(),0);} else toast("Choose an audio file or play the sample.");});put(play,13);
-            button("Choose local audio",false,12,()->{
-                Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                picker.setType("audio/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
-                try{startActivityForResult(picker,READ_AUDIO);}catch(ActivityNotFoundException e){toast("No file picker is available.");}
-            });
-            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
-            LinearLayout.LayoutParams first=new LinearLayout.LayoutParams(0,-2,1); first.rightMargin=dp(8);
-            row.addView(action("Sample track",false,()->choose(null)),first);
-            row.addView(action("Invite friends",false,this::invite),new LinearLayout.LayoutParams(0,-2,1));put(row,9);
+            LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams first=new LinearLayout.LayoutParams(0,-2,1);first.rightMargin=dp(8);
+            row.addView(action("Choose track",false,()->pickAudio(READ_AUDIO)),first);
+            row.addView(action("Add to queue",false,()->pickAudio(PICK_QUEUE)),new LinearLayout.LayoutParams(0,-2,1));put(row,10);
+            button("Queue & song requests",false,10,this::queueDialog);
+            button("Saved playlists",false,10,this::playlistDialog);
+            button("Phones, sync & room lock",false,10,this::roomDialog);
+            button("Invite friends",false,10,this::invite);
+        } else {
+            button("Request a song",false,10,()->pickAudio(PICK_REQUEST));
+            button("Open Wi-Fi settings",false,10,()->openSettings(Settings.ACTION_WIFI_SETTINGS));
         }
+        queueStatus=centered("",13,MUTED,10,false);
+        controlStatus=centered("",13,LILAC,6,true);
+        if (!host) {guestNext=action("Next queued track",false,()->remoteControl("next",0));guestNext.setVisibility(View.GONE);put(guestNext,10);}
+        button("Speaker settings",false,10,this::speakerSettings);
         button(host?"End room":"Leave room",false,12,this::leaveConfirm);
         if (latest!=null) drawState(latest,host?0:offset);
+        else if (host) drawState(room.snapshot(),0);
+    }
+
+    private void pickAudio(int purpose) {
+        Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        picker.setType("audio/*");picker.addCategory(Intent.CATEGORY_OPENABLE);
+        picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try {startActivityForResult(picker,purpose);}
+        catch(ActivityNotFoundException e){toast("No audio file picker is available.");}
+    }
+    private void startPlaybackService() {
+        if(!PlaybackService.start(this,this::notificationControl,()->{clearRoom();home();}))
+            toast("Screen-off playback isn’t available for this room.");
+    }
+    private void notificationControl() {
+        if(room==null){remoteControl("toggle",0);return;}
+        Room.State s=room.snapshot();
+        if(canControl(s)&&hostTrack==s.track&&player.ready()&&!busy){
+            waitForPhones=false;
+            room.toggle();
+            drawState(room.snapshot(),0);
+        }
+    }
+    private boolean canControl(Room.State s) {
+        return room!=null?s.controller==null||s.controller.isEmpty():peer!=null&&peer.id.equals(s.controller)&&connectionHint.isEmpty();
+    }
+    private void playControl() {
+        if(room==null){remoteControl("toggle",0);return;}
+        Room.State s=room.snapshot();
+        if(!canControl(s)){toast("Reclaim playback controls in Phones & room.");return;}
+        if(waitForPhones){waitForPhones=false;drawState(s,0);return;}
+        if(s.track==0||!player.ready()||busy){toast("Choose an audio file or play the sample.");return;}
+        if(s.playing||room.allReady()){room.toggle();drawState(room.snapshot(),0);return;}
+        new AlertDialog.Builder(this).setTitle("Some phones are still loading")
+            .setMessage("Start with the phones that are ready, or wait for everyone.")
+            .setPositiveButton("Wait for everyone",(d,w)->{if(room!=null){waitForPhones=true;drawState(room.snapshot(),0);}})
+            .setNeutralButton("Start now",(d,w)->{if(room!=null&&!room.snapshot().playing)room.toggle();})
+            .setNegativeButton("Cancel",null).show();
+    }
+    private void remoteControl(String command,long ms) {
+        Room.Peer p=peer;
+        if(p==null || latest==null || !canControl(latest)){toast("The host controls playback.");return;}
+        int token=lifecycle;
+        net.execute(()->{try{p.control(command,ms);}catch(IOException e){
+            ui.post(()->{if(token==lifecycle)toast("Couldn’t change playback. Check your connection.");});
+        }});
+    }
+    private boolean nextTrack(boolean playNext) {
+        if(room==null || !room.advance())return false;
+        waitForPhones=false;playAfterLoad=playNext;loadHostTrack(room.snapshot().track);pruneHostFiles(room);return true;
+    }
+    private void loadHostTrack(int id) {
+        Room active=room;
+        Room.Track track=active.current();
+        if(track==null || track.id!=id)return;
+        busy=true;hostTrack=id;failedTrackHint="";
+        player.load(track.file,()->{
+            if(room!=active)return;
+            busy=false;
+            if(playAfterLoad && active.snapshot().track==id&&!active.snapshot().playing)active.toggle();
+            playAfterLoad=false;drawState(active.snapshot(),0);
+        },()->{
+            if(room!=active)return;
+            busy=false;playAfterLoad=false;failedTrackHint="This audio couldn’t be played. Try MP3 or WAV.";
+            if(active.snapshot().playing)active.toggle();
+        });
     }
     private void drawState(Room.State s,long off) {
         latest=s;
-        boolean correct = room!=null || downloadedTrack==s.track;
-        if(correct && s.track!=0 && player.ready() && !(room!=null && busy)) player.follow(s,off);
+        boolean host=room!=null, correct=host?hostTrack==s.track:downloadedTrack==s.track;
+        if(correct && s.track!=0 && player.ready() && !busy && connectionHint.isEmpty())player.follow(s,off);
+        if(s.testAt>0 && s.testAt!=lastTest){
+            lastTest=s.testAt;
+            String target=s.testTarget==null?"":s.testTarget;
+            if(target.isEmpty()||(host&&"host".equals(target))||(peer!=null&&peer.id.equals(target))) {
+                if (s.testAt-off>=Player.now()-100) player.testClicks(s.testAt-off);
+            }
+        }
+        boolean controller=canControl(s);
+        PlaybackService.update(s.title,s.playing&&connectionHint.isEmpty(),controller&&player.ready());
         if(!"player".equals(screen)) return;
         title.setText(s.title);
         String group=s.phones+" "+(s.phones==1?"phone":"phones")+" connected";
-        if(busy) status.setText(room!=null?"Preparing track…":"Receiving track…");
-        else if(s.track==0) status.setText(room==null?"Waiting for the host · "+group:group+" · Choose a track");
-        else if(!player.ready()) status.setText("Audio unavailable · "+group);
+        if(!connectionHint.isEmpty())status.setText(connectionHint);
+        else if(!failedTrackHint.isEmpty())status.setText(failedTrackHint);
+        else if(waitForPhones)status.setText("Waiting for all phones · "+group);
+        else if(busy)status.setText("Preparing track…");
+        else if(s.track==0)status.setText(host?group+" · Choose a track":"Waiting for the host · "+group);
+        else if(!player.ready())status.setText(host?"Audio unavailable · "+group:transferPercent(s.track)==100?"Preparing received audio…":"Loading track · "+transferPercent(s.track)+"%");
         else status.setText(group+(s.playing && Player.now()+off<s.start?" · Starting together":""));
-        if(play!=null) play.setText(s.playing?"Pause":"Play");
+        queueStatus.setText(s.nextTrack==0?"Queue is empty":"Up next: "+s.nextTitle+(host?"":" · "+transferPercent(s.nextTrack)+"% loaded"));
+        controlStatus.setText(controller?(host?"You control playback":"Host handed you playback controls"):
+            (host?"A listener controls playback":"The host controls playback"));
+        play.setVisibility(controller?View.VISIBLE:View.GONE);
+        play.setText(waitForPhones?"Cancel waiting":s.playing?"Pause":"Play");
+        progress.setEnabled(controller);
+        if(guestNext!=null)guestNext.setVisibility(controller&&s.nextTrack!=0?View.VISIBLE:View.GONE);
         if(!scrubbing){
-            int d=player.duration();
-            long current=Math.min(d,s.at(Player.now()+off));
-            progress.setMax(Math.max(1,d));progress.setProgress((int)current);
-            clockText.setText(format(current)+" / "+format(d));
+            int duration=correct?player.duration():0;
+            long pos=Math.min(duration,s.at(Player.now()+off));
+            progress.setMax(Math.max(1,duration));progress.setProgress((int)pos);
+            clockText.setText(format(pos)+" / "+format(duration));
         }
     }
     private static String format(long ms) { long n=ms/1000; return String.format(Locale.ROOT,"%d:%02d",n/60,n%60); }
+
     @Override protected void onActivityResult(int r,int result,Intent data) {
         super.onActivityResult(r,result,data);
-        if(r==READ_AUDIO&&result==RESULT_OK&&data!=null&&data.getData()!=null)choose(data.getData());
+        if(result!=RESULT_OK||data==null||data.getData()==null)return;
+        Uri uri=data.getData();
+        if(r==READ_AUDIO||r==PICK_QUEUE) importTracks(Collections.singletonList(new PlaylistStore.Entry(uri,displayName(uri))),r==READ_AUDIO);
+        else if(r==PICK_REQUEST){
+            String name=displayName(uri);
+            new AlertDialog.Builder(this).setTitle("Send song request?")
+                .setMessage("This shares a copy of “"+name+"” with the room host over your local network. Only share audio you have permission to share.")
+                .setPositiveButton("Send request",(d,w)->requestSong(uri,name))
+                .setNegativeButton("Cancel",null).show();
+        }
     }
-    private void choose(Uri uri) {
-        Room active=room;
-        if(active==null||busy)return;
-        busy=true; if(status!=null)status.setText("Preparing track…");
-        if(active.snapshot().playing)active.toggle();
-        player.silence();
-        net.execute(()->{
-            File candidate=null;
-            try {
-                candidate=File.createTempFile("sc-audio-",".media",getCacheDir());
-                String title=uri==null?"Night Drive":displayName(uri);
-                try (InputStream source=uri==null?getAssets().open("night-drive.wav"):getContentResolver().openInputStream(uri);
-                     OutputStream out=new FileOutputStream(candidate)){
-                    if(source==null)throw new IOException();
-                    int n,total=0;byte[] buf=new byte[16384];
-                    while((n=source.read(buf))!=-1) {
-                        total+=n;if(total>Room.MAX_BYTES)throw new IOException("Choose audio smaller than 30 MB.");
-                        out.write(buf,0,n);
-                    }
-                    if(total==0)throw new IOException();
-                }
-                File selected=candidate;
-                ui.post(()->{
-                    if(room!=active){selected.delete();return;}
-                    player.load(selected,()->{
-                        busy=false;unlinkLocal();localFile=selected;active.select(title,selected);drawState(active.snapshot(),0);
-                    },()->{
-                        busy=false;selected.delete();
-                        if(localFile!=null)player.load(localFile,()->{},()->{});
-                        toast("This audio format couldn’t be played. Try MP3 or WAV.");
-                    });
-                });
-            }catch(IOException|SecurityException e){
-                if(candidate!=null)candidate.delete();
-                ui.post(()->{if(room==active){busy=false;toast("Couldn’t open the track. Select audio under 30 MB.");}});
+    private File copyLocal(PlaylistStore.Entry entry) throws IOException {
+        File candidate=File.createTempFile("sc-audio-",".media",getCacheDir());
+        boolean ok=false;
+        try (InputStream in=entry.uri==null?getAssets().open("night-drive.wav"):getContentResolver().openInputStream(entry.uri);
+             OutputStream out=new FileOutputStream(candidate)){
+            if(in==null)throw new IOException("Audio file unavailable");
+            byte[] buf=new byte[16384];int n,total=0;
+            while((n=in.read(buf))!=-1){
+                total+=n;if(total>Room.MAX_BYTES)throw new IOException("Choose audio under 30 MB");
+                out.write(buf,0,n);
             }
+            if(total==0)throw new IOException("Empty audio file");
+            ok=true;return candidate;
+        }finally{if(!ok)candidate.delete();}
+    }
+    private void importTracks(List<PlaylistStore.Entry> entries,boolean replaceCurrent) {
+        Room active=room;
+        if(active==null||entries.isEmpty())return;
+        int token=lifecycle;
+        pruneHostFiles(active);
+        int available=20-hostFiles.size();
+        if(importing){toast("A track is already being imported.");return;}
+        if(available<=0){toast("The local queue is full.");return;}
+        importing=true;
+        net.execute(()->{
+            ArrayList<File> files=new ArrayList<>();
+            ArrayList<PlaylistStore.Entry> copied=new ArrayList<>();
+            for(PlaylistStore.Entry entry:entries){
+                if(files.size()>=available)break;
+                try{files.add(copyLocal(entry));copied.add(entry);}catch(IOException|SecurityException ignored){}
+            }
+            ui.post(()->{
+                if(token!=lifecycle){for(File f:files)f.delete();return;}
+                importing=false;
+                if(files.isEmpty()){toast("Couldn’t open the audio. Choose an accessible file under 30 MB.");return;}
+                boolean select=replaceCurrent||active.snapshot().track==0;
+                boolean selected=false;
+                for(int i=0;i<files.size();i++){
+                    File f=files.get(i);PlaylistStore.Entry entry=copied.get(i);
+                    if(select && i==0){
+                        waitForPhones=false;playAfterLoad=false;
+                        active.select(entry.title,f);selected=true;saveLocalReference(f,entry);
+                    } else {
+                        if(active.enqueue(entry.title,f))saveLocalReference(f,entry);else f.delete();
+                    }
+                }
+                if(selected)loadHostTrack(active.snapshot().track);
+                pruneHostFiles(active);
+                toast(files.size()<entries.size()?"Some tracks could not be added.":"Added audio to the room.");
+            });
         });
     }
+    private boolean importing;
+    private void saveLocalReference(File file,PlaylistStore.Entry entry) {
+        hostFiles.add(file);localEntries.put(file,entry);
+    }
+    private void pruneHostFiles(Room active) {
+        Set<File> retained=new HashSet<>();
+        Room.Track current=active.current();
+        if(current!=null)retained.add(current.file);
+        for(Room.Track track:active.queue())retained.add(track.file);
+        for(Iterator<File> files=hostFiles.iterator();files.hasNext();){
+            File f=files.next();
+            if(!retained.contains(f)){f.delete();localEntries.remove(f);files.remove();}
+        }
+    }
+    private void requestSong(Uri uri,String title) {
+        Room.Peer p=peer;if(p==null)return;
+        int token=lifecycle;
+        toast("Sending song request to the host…");
+        net.execute(()->{
+            File f=null;String result;
+            try{f=copyLocal(new PlaylistStore.Entry(uri,title));p.suggest(title,f);result="Song request sent.";}
+            catch(IOException|SecurityException e){result="Couldn’t send the request. Check the room connection and file size.";}
+            finally{if(f!=null)f.delete();}
+            String finalResult=result;
+            ui.post(()->{if(token==lifecycle)toast(finalResult);});
+        });
+    }
+
+    private void queueDialog() {
+        if(room==null)return;
+        Room active=room;
+        List<Room.Track> queue=active.queue();List<Room.Request> requests=active.requests();
+        ArrayList<String> rows=new ArrayList<>();
+        rows.add("Play Night Drive sample"); rows.add("Add an audio file");
+        if(!queue.isEmpty())rows.add("Skip to next: "+queue.get(0).title);
+        for(int i=0;i<queue.size();i++)rows.add((i+1)+". "+queue.get(i).title);
+        for(Room.Request req:requests)rows.add("Request · "+req.title);
+        new AlertDialog.Builder(this).setTitle("Queue & song requests").setItems(rows.toArray(new String[0]),(d,which)->{
+            if(room!=active)return;
+            if(which==0){importTracks(Collections.singletonList(new PlaylistStore.Entry(null,"Night Drive")),true);return;}
+            if(which==1){pickAudio(PICK_QUEUE);return;}
+            int first=queue.isEmpty()?2:3;
+            if(which==2&&!queue.isEmpty()){
+                if(canControl(active.snapshot()))nextTrack(active.snapshot().playing);else toast("Reclaim playback controls first.");
+            } else if(which>=first+queue.size()){
+                Room.Request request=requests.get(which-first-queue.size());
+                new AlertDialog.Builder(this).setTitle(request.title)
+                    .setMessage("Add this requested song to the room’s queue?")
+                    .setPositiveButton("Add to queue",(x,y)->{if(room==active&&active.approve(request.id)){
+                        if(active.snapshot().track==0)nextTrack(false);toast("Request added to the queue.");
+                    }else toast("Can’t add that request right now.");})
+                    .setNeutralButton("Decline",(x,y)->{if(room==active)active.reject(request.id);})
+                    .setNegativeButton("Cancel",null).show();
+            }else toast("Queued: "+queue.get(which-first).title);
+        }).setNegativeButton("Close",null).show();
+    }
+    private void playlistDialog() {
+        if(room==null)return;
+        List<String> names=playlists.names();
+        ArrayList<String> choices=new ArrayList<>();choices.add("Save current track and queue");choices.addAll(names);
+        new AlertDialog.Builder(this).setTitle("Saved playlists").setItems(choices.toArray(new String[0]),(d,i)->{
+            if(i==0){savePlaylist();return;}
+            String name=names.get(i-1);
+            List<PlaylistStore.Entry> entries=playlists.load(name);
+            StringBuilder summary=new StringBuilder();
+            for(PlaylistStore.Entry entry:entries)summary.append("• ").append(entry.title).append('\n');
+            new AlertDialog.Builder(this).setTitle(name).setMessage(summary.length()==0?"No available tracks.":summary)
+                .setPositiveButton("Add to queue",(x,y)->importTracks(entries,false))
+                .setNeutralButton("Delete",(x,y)->new AlertDialog.Builder(this).setTitle("Delete saved playlist?")
+                    .setMessage("Your original audio files won’t be deleted.")
+                    .setPositiveButton("Delete",(j,k)->{try{playlists.delete(name);toast("Playlist deleted.");}
+                    catch(IOException e){toast(e.getMessage());}}).setNegativeButton("Cancel",null).show())
+                .setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Close",null).show();
+    }
+    private void savePlaylist() {
+        if(room==null)return;
+        ArrayList<PlaylistStore.Entry> entries=new ArrayList<>();
+        Room.Track current=room.current();
+        if(current!=null&&localEntries.containsKey(current.file))entries.add(localEntries.get(current.file));
+        for(Room.Track t:room.queue())if(localEntries.containsKey(t.file))entries.add(localEntries.get(t.file));
+        if(entries.isEmpty()){toast("Add local audio or the sample first. Guest requests aren’t saved.");return;}
+        EditText input=new EditText(this);input.setSingleLine();input.setHint("Playlist name");
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(48)});
+        new AlertDialog.Builder(this).setTitle("Save a playlist").setMessage("Saves "+entries.size()+" local tracks on this phone. Guest requests aren’t saved.")
+            .setView(input).setPositiveButton("Save",(d,w)->{
+                try{playlists.save(input.getText().toString(),entries);toast("Playlist saved.");}
+                catch(IOException e){toast(e.getMessage());}
+            }).setNegativeButton("Cancel",null).show();
+    }
+
+    private void roomDialog() {
+        Room active=room;if(active==null)return;
+        Room.State s=active.snapshot();List<Room.Member> phones=active.listeners();
+        List<String> rows=new ArrayList<>();
+        rows.add(s.locked?"Unlock room":"Lock room");
+        rows.add("Test sync · all phones");rows.add("Speaker placement & individual checks");
+        if(s.controller!=null&&!s.controller.isEmpty())rows.add("Reclaim playback controls");else rows.add("Hand off playback controls");
+        for(Room.Member m:phones){
+            String listening=s.track==0?"Connected":m.currentTrack==s.track?(m.currentPercent==100?"Ready":m.currentPercent+"% loaded"):"Loading";
+            if(s.nextTrack!=0 && m.nextTrack==s.nextTrack)listening+=" · Next "+m.nextPercent+"%";
+            rows.add(m.name+" · "+listening);
+        }
+        for(Room.Member m:active.recentListeners())if(!phones.contains(m))rows.add(m.name+" · Not responding");
+        new AlertDialog.Builder(this).setTitle("Phones & room").setItems(rows.toArray(new String[0]),(d,i)->{
+            if(room!=active)return;
+            if(i==0){active.setLocked(!s.locked);toast(s.locked?"Room unlocked.":"Room locked to new listeners.");}
+            if(i==1){active.testSpeakers();toast("Listen for three clicks on every phone.");}
+            if(i==2)placement(active);
+            if(i==3){if(s.controller!=null&&!s.controller.isEmpty()){active.handoff(null);toast("You control playback again.");}
+                else chooseController(active,phones);}
+        }).setNegativeButton("Close",null).show();
+    }
+    private void chooseController(Room active,List<Room.Member> phones) {
+        if(phones.isEmpty()){toast("A listener must join first.");return;}
+        String[] names=phones.stream().map(m->m.name).toArray(String[]::new);
+        new AlertDialog.Builder(this).setTitle("Hand off playback controls")
+            .setItems(names,(d,i)->{if(room==active&&active.handoff(phones.get(i).id)){
+                waitForPhones=false;toast("Controls handed off. Keep this phone’s hotspot on.");
+            }else toast("That listener is no longer connected.");}).setNegativeButton("Cancel",null).show();
+    }
+    private void placement(Room active) {
+        if(room!=active)return;
+        List<Room.Member> phones=active.listeners();
+        String[] names=new String[phones.size()+1];names[0]="Check this phone";
+        for(int i=0;i<phones.size();i++)names[i+1]="Check "+phones.get(i).name;
+        new AlertDialog.Builder(this).setTitle("Place your speakers")
+            .setMessage("Space phones around the listening area, speakers facing up. Check each phone, then run Test sync with everyone.")
+            .setPositiveButton("Choose a phone",(d,w)->new AlertDialog.Builder(this).setTitle("Play clicks on one phone")
+                .setItems(names,(x,i)->{if(room==active)active.testSpeakers(i==0?"host":phones.get(i-1).id);})
+                .setNegativeButton("Cancel",null).show()).setNegativeButton("Close",null).show();
+    }
+    private void speakerSettings() {
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(22),dp(8),dp(22),0);
+        Switch mute=new Switch(this);mute.setText("Mute this phone");mute.setChecked(player.muted());
+        mute.setOnCheckedChangeListener((v,on)->player.setMuted(on));box.addView(mute);
+        TextView volume=new TextView(this);
+        volume.setText("Phone volume · "+Math.round(player.volume()*100)+"%");box.addView(volume);
+        SeekBar gain=new SeekBar(this);gain.setMax(100);gain.setProgress(Math.round(player.volume()*100));gain.setContentDescription("Phone volume");box.addView(gain);
+        gain.setOnSeekBarChangeListener(slider(n->{player.setVolume(n/100f);volume.setText("Phone volume · "+n+"%");}));
+        TextView timing=new TextView(this);timing.setText("Timing adjustment · "+player.timingAdjustment()+" ms");box.addView(timing);
+        SeekBar delay=new SeekBar(this);delay.setMax(500);delay.setProgress(player.timingAdjustment()+250);
+        delay.setContentDescription("Speaker timing adjustment");box.addView(delay);
+        delay.setOnSeekBarChangeListener(slider(n->{player.setTimingAdjustment(n-250);timing.setText("Timing adjustment · "+(n-250)+" ms");}));
+        TextView stereo=new TextView(this);stereo.setText("Experimental output balance. Results depend on your phone and speakers.");box.addView(stereo);
+        Spinner channel=new Spinner(this);
+        ArrayAdapter<String> choices=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Both channels","Left channel","Right channel"});
+        channel.setAdapter(choices);channel.setSelection(player.channel().ordinal());box.addView(channel);
+        channel.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> a,View v,int position,long id){player.setChannel(Player.Channel.values()[position]);}
+            public void onNothingSelected(AdapterView<?> a){}
+        });
+        new AlertDialog.Builder(this).setTitle("Speaker settings").setView(box)
+            .setPositiveButton("Done",null).setNeutralButton("Reset timing",(d,w)->player.setTimingAdjustment(0)).show();
+    }
+    private SeekBar.OnSeekBarChangeListener slider(java.util.function.IntConsumer change) {
+        return new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar b,int n,boolean fromUser){if(fromUser)change.accept(n);}
+            public void onStartTrackingTouch(SeekBar b){}
+            public void onStopTrackingTouch(SeekBar b){}
+        };
+    }
+
     private String displayName(Uri uri) {
         try(Cursor c=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)){
             if(c!=null&&c.moveToFirst()) {
@@ -470,20 +812,25 @@ public final class MainActivity extends Activity {
             .setMessage(room!=null?"Playback will stop for your listeners.":"Playback will stop on this phone.")
             .setNegativeButton("Cancel",null).setPositiveButton(room!=null?"End room":"Leave",(d,w)->{clearRoom();home();}).show();
     }
-    private void unlinkLocal() {if(localFile!=null)localFile.delete();localFile=null;}
     private void clearRoom() {
-        lifecycle++; joining=false;busy=false;misses=0;downloadedTrack=0;latest=null;scrubbing=false;
+        lifecycle++;joining=false;busy=false;misses=0;downloadedTrack=0;hostTrack=0;latest=null;scrubbing=false;
+        waitForPhones=false;playAfterLoad=false;importing=false;lastTest=0;connectionHint="";failedTrackHint="";
+        joinCode=null;joinAddress=null;retryAfterWifi=false;guestWifi=null;
         ui.removeCallbacks(hostTick);ui.removeCallbacks(guestTick);
+        PlaybackService.stop(this);
         if(room!=null){room.close();room=null;}
         Room.Peer old=peer;peer=null;
         if(old!=null)net.execute(()->{try{old.leave();}catch(IOException ignored){}});
-        player.release();unlinkLocal();
+        player.cancelTestClicks();player.release();
+        for(File f:hostFiles)f.delete();
+        for(File f:received.values())f.delete();
+        localEntries.clear();hostFiles.clear();received.clear();fetching.clear();transfers.clear();
     }
     @Override public void onBackPressed() {
         switch(screen){
             case "player": case "invite": leaveConfirm();break;
             case "scan":joinScreen();break;
-            case "join":lifecycle++;joining=false;home();break;
+            case "join":lifecycle++;joining=false;retryAfterWifi=false;joinCode=null;joinAddress=null;home();break;
             case "setup":home();break;
             default: super.onBackPressed();
         }
@@ -495,6 +842,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if("scan".equals(screen)&&scanner!=null)camera();
+        if("join".equals(screen)&&retryAfterWifi&&joinCode!=null){retryAfterWifi=false;join(joinCode,joinAddress);}
     }
     @Override protected void onDestroy() { clearRoom();net.shutdown();super.onDestroy(); }
 
