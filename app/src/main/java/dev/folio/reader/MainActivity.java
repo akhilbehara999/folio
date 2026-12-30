@@ -34,6 +34,7 @@ import android.text.TextUtils;
 import android.text.InputType;
 import android.text.format.Formatter;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.view.View;
@@ -169,6 +170,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        hideLaser();
         started = false;
         rememberScale();
         stopSpeech();
@@ -179,6 +181,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
+        hideLaser();
         if (currentUri == null) showHome();
         else if (root != null) {
             root.requestApplyInsets();
@@ -198,7 +201,8 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (focused) setFocused(false);
+        if (laserLayer != null && laserLayer.getVisibility() == View.VISIBLE) hideLaser();
+        else if (focused) setFocused(false);
         else if(drawing && inkTools!=null){annotate("");root.removeView(inkTools);inkTools=null;}
         else if(stripVisible && web!=null){web.evaluateJavascript("window.toggleStrip?.()",null);stripVisible=false;}
         else if(currentUri==null && tab!=0){tab=0;showHome();}
@@ -293,7 +297,7 @@ public final class MainActivity extends Activity {
         logo.setScaleX(.78f);logo.setScaleY(.78f);logo.setRotation(-10);
         logo.animate().scaleX(1).scaleY(1).rotation(0).setDuration(400).setInterpolator(ease).start();
         mast.addView(logo, new LinearLayout.LayoutParams(dp(42), dp(42)));
-        TextView brand = label("Folio", 28, INK, true);
+        TextView brand = label(getString(R.string.app_name), 28, INK, true);
         brand.setSingleLine();
         brand.setAutoSizeTextTypeUniformWithConfiguration(16,28,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         brand.setPadding(dp(11), 0, 0, 0);
@@ -556,7 +560,7 @@ public final class MainActivity extends Activity {
                 && (failure.getMessage().contains("preview limit") || failure.getMessage().equals("The file contains no readable pages."))) {
             return failure.getMessage();
         }
-        return "Folio couldn’t read this file. It may be damaged, password protected, or in an unsupported format.";
+        return "folio couldn’t read this file. It may be damaged, password protected, or in an unsupported format.";
     }
 
     private Info describe(Uri uri) {
@@ -1783,6 +1787,8 @@ public final class MainActivity extends Activity {
         }
     }
     private void discardReader(){
+        hideLaser();
+        laserLayer = null;
         rememberScale();
         if(timer!=null){timer.stop();timer=null;}
         stopSpeech();
@@ -2194,17 +2200,53 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void laser(){
-        View dot=new View(this);
-        dot.setBackground(shape(0xffff3850,10,WHITE));
-        viewport.addView(dot,new FrameLayout.LayoutParams(dp(16),dp(16)));
-        View layer=new View(this);
-        viewport.addView(layer,new FrameLayout.LayoutParams(-1,-1));
-        layer.setOnTouchListener((v,e)->{
-            dot.setX(e.getX()-dp(8));dot.setY(e.getY()-dp(8));
-            if(e.getAction()==1||e.getAction()==3){v.performClick();viewport.removeView(dot);viewport.removeView(layer);}
+    private LaserLayer laserLayer;
+
+    private final class LaserLayer extends FrameLayout {
+        private final View dot = new View(getContext());
+
+        LaserLayer() {
+            super(MainActivity.this);
+            dot.setBackground(shape(0xffff3850, 10, WHITE));
+            addView(dot, new FrameLayout.LayoutParams(dp(16), dp(16)));
+            setContentDescription("Exit laser pointer");
+            setClickable(true);
+        }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            setVisibility(GONE);
             return true;
-        });
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                    dot.setX(event.getX() - dp(8));
+                    dot.setY(event.getY() - dp(8));
+                    dot.setVisibility(VISIBLE);
+                }
+                case MotionEvent.ACTION_UP -> performClick();
+                case MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> setVisibility(GONE);
+            }
+            return true;
+        }
+    }
+
+    private void hideLaser() {
+        // Removing the active touch target can synchronously dispatch another CANCEL.
+        // Keep one overlay for this reader and let Android finish routing the gesture.
+        if (laserLayer != null) laserLayer.setVisibility(View.GONE);
+    }
+
+    private void laser() {
+        if (!isSlides() || viewport == null || isFinishing() || isDestroyed()) return;
+        if (laserLayer == null || laserLayer.getParent() != viewport) {
+            laserLayer = new LaserLayer();
+            viewport.addView(laserLayer, new FrameLayout.LayoutParams(-1, -1));
+        }
+        laserLayer.dot.setVisibility(View.INVISIBLE);
+        laserLayer.setVisibility(View.VISIBLE);
         toast("Drag to point. Release to exit.");
     }
     private Uri scanned;
@@ -2249,7 +2291,7 @@ public final class MainActivity extends Activity {
     }
     private void copyText(String value){
         if(value.length()>200000){toast("Select a smaller range");return;}
-        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Folio",value));
+        getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("folio",value));
     }
     private void gridActions(Actions menu){
         menu.add("Freeze or unfreeze first row and column",()->web.evaluateJavascript("freeze()",null));
@@ -2296,7 +2338,7 @@ public final class MainActivity extends Activity {
         tools.addView(tool("Undo",()->web.evaluateJavascript("undo()",null)));
         tools.addView(tool("Done",()->{annotate("");root.removeView(tools);inkTools=null;}));
         root.addView(tools,1);
-        toast("Marks are saved in Folio only");
+        toast("Marks are saved in folio only");
     }
     @androidx.annotation.RequiresApi(35)
     private void searchPdf(String query){

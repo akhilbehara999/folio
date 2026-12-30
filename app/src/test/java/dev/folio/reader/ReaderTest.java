@@ -26,7 +26,7 @@ public class ReaderTest {
         try(var controller=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity main=controller.get();
             View root=main.getWindow().getDecorView();
-            for(String item:new String[]{"Folio","Browse files","PDF","Word","Slides","Sheets","EPUB","Images","Text"})
+            for(String item:new String[]{"folio","Browse files","PDF","Word","Slides","Sheets","EPUB","Images","Text"})
                 assertNotNull(item,find(root,item));
             find(root,"Saved").performClick();
             assertNotNull(find(root,"Add favorites from the file menu."));

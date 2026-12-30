@@ -1,0 +1,37 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 254" width="960" height="254" role="img" aria-label="folio — Read, review and present on Android">
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".44">
+      <stop stop-color="#090f23"/><stop offset=".58" stop-color="#11234b"/><stop offset="1" stop-color="#284ca2"/>
+    </linearGradient>
+    <linearGradient id="wing" x2=".8" y2="1">
+      <stop stop-color="#c0fdff"/><stop offset=".5" stop-color="#40cbff"/><stop offset="1" stop-color="#4268ff"/>
+    </linearGradient>
+    <linearGradient id="tail" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#3865ff"/><stop offset="1" stop-color="#38d9ff"/>
+    </linearGradient>
+    <linearGradient id="sheet" x2="1" y2="1">
+      <stop stop-color="#8ceaff" stop-opacity=".63"/><stop offset="1" stop-color="#4476fa" stop-opacity=".06"/>
+    </linearGradient>
+    <clipPath id="edge"><rect width="960" height="254" rx="28"/></clipPath>
+    <rect id="page" x="0" y="0" width="184" height="250" rx="23" fill="url(#sheet)" stroke="#bceeff" stroke-opacity=".55" stroke-width="1.5"/>
+  </defs>
+  <g clip-path="url(#edge)">
+    <rect width="960" height="254" fill="url(#sky)"/>
+    <g transform="translate(641 52) rotate(-19 92 125)">
+      <use xlink:href="#page" transform="rotate(45 92 240)"/>
+      <use xlink:href="#page" transform="rotate(30 92 240)"/>
+      <use xlink:href="#page" transform="rotate(15 92 240)"/>
+      <use xlink:href="#page"/>
+      <path d="M29 43h54M29 79h126M29 97h108M29 115h119" stroke="#e6f8ff" stroke-width="7" stroke-linecap="round"/>
+      <path d="M30 193l36-34 24 15 28-33 36 52Z" fill="#adf6ff" opacity=".85"/>
+    </g>
+    <g transform="translate(28 17) scale(1.55)">
+      <path fill="url(#tail)" d="M30 79C31 66 39 59 53 56L70 51C68 61 63 68 54 71L47 73C43 86 36 90 27 91Z"/>
+      <path fill="url(#wing)" d="M31 75L35 48C36 38 43 31 54 28L83 20C82 34 75 43 62 47L49 51C40 54 35 63 31 75Z"/>
+    </g>
+    <g font-family="DejaVu Sans, sans-serif">
+      <text x="178" y="137" fill="#fff" font-size="100" font-weight="700" letter-spacing="-6">folio</text>
+      <text x="72" y="204" fill="#c5dafa" font-size="25">Read, review and present on Android</text>
+    </g>
+  </g>
+</svg>

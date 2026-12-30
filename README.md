@@ -1,74 +1,63 @@
-# Folio
+<p align="center">
+  <img src="docs/folio.svg" width="960" alt="folio — Read, review and present on Android">
+</p>
 
-Folio is a native Android file viewer for Android 8.0 and newer. Tap **Browse files** or choose a format from the home screen. You can also choose **Folio** from another app’s **Open with** menu when Android offers it. Recent files stay available when the file provider grants ongoing access.
+<h1 align="center">folio</h1>
 
-## Supported previews
+<p align="center">
+  A document reader for Android 8 and newer.<br>
+  Open PDFs, present slides and explore spreadsheets on your phone.
+</p>
+<p align="center">
+  <a href="https://github.com/akhilbehara999/folio/releases/download/v1.0.1/folio-1.0.1.apk"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.0.1">Release notes</a> &nbsp; · &nbsp;
+  <a href="docs/guide.md">Reader guide</a>
+</p>
 
-| Files | Viewer |
+## Install 1.0.1
+
+| Your device | Download |
 | --- | --- |
-| PDF | Continuous vertical scrolling, zoom, bookmarks, local pen marks and night mode |
-| JPG, PNG, WebP, GIF, and other Android-supported images | Image preview with zoom. Image support depends on the Android version. |
-| DOCX | Page layout, formatting, tables, images, and headers and footers |
-| XLSX | Tables with sheet navigation and stored cell values |
-| PPTX | Slide layouts, styles, shapes, images, tables, and supported charts |
-| EPUB | Readable chapters in book order |
-| CSV and TSV | Table preview with sorting, filtering and frozen headers |
-| TXT, Markdown, JSON, XML, and similar files | Text preview with basic Markdown headings and emphasis |
-| ZIP and supported RAR versions | Archive contents list only |
-| ODT, ODP, ODS, CBZ | Basic text, table or image previews |
+| First install or upgrading from the 1.0 release APK | [folio-1.0.1.apk](https://github.com/akhilbehara999/folio/releases/download/v1.0.1/folio-1.0.1.apk) |
+| Already using the 0.6 test build or 1.0 update APK | [folio-1.0.1-update.apk](https://github.com/akhilbehara999/folio/releases/download/v1.0.1/folio-1.0.1-update.apk) |
 
-PDFs scroll up and down. The PDF arrows move vertically. Tap the page counter to jump and use the menu for bookmarks and nearby thumbnails. Changes to PDF marks stay in Folio. For documents of up to 40 pages, **Print or save marked copy** makes a rasterized copy. PDF text search and read-aloud need Android 15 or newer.
+Open the downloaded file and choose **Install** or **Update**. Both APKs have the same features. The update APK uses the earlier test certificate for compatibility.
 
-Pinch with two fingers to zoom. Swipe left or right at fit size to move between slides, pages, or sections. When zoomed in, drag to pan and use the arrows to change pages.
+> If Android reports a signature conflict, try the other APK. Uninstalling can permanently erase encrypted private copies. Export them first.
 
-Use the three-dot menu to rotate the reader, share the original file, or see its information. Use the nearby tools button for additional document controls. Spreadsheet tabs switch sheets. In a presentation, press **Play slideshow** to advance slides at a configurable interval. Rotate the screen for landscape playback, and pause or step through slides from the floating controls.
+## Start reading
 
-Word honors page breaks stored by the document editor. Long sections without stored page breaks scroll vertically. Office layout can vary with font availability and advanced features. EPUB uses a text-focused preview. Legacy Office files and encrypted files are unsupported. DOCX and PPTX previews accept files up to 40 MB, with separate limits on expanded content. Spreadsheet previews support up to 10,000 rows, 256 columns and about 200,000 cells per sheet, subject to XML and preview size limits. Excel formulas use their stored results when available. Uncached expressions can appear as formula text. Folio handles simple leading-zero formats and preserves masks stored as text.
+Tap **Browse files** or select **folio** from Android’s **Open with** menu. Pinch to zoom, tap **Fit** to reset the view, and use the four-square tools button for controls specific to the open file.
 
-Tap **Fit** to reset a PDF or image to the viewport, fit a Word page, or show a presentation full screen. Tap the slide or press Back to restore controls. On an XLSX, CSV or TSV, **Fit** shows all columns across the screen. Use two fingers or the minus and plus controls to scale the table. Recent files appear directly on the home screen.
+| File type | What you can do |
+| --- | --- |
+| **PDF** | Scroll vertically, jump to a page, bookmark passages and draw notes. |
+| **PowerPoint** · PPTX | Swipe through slides, browse thumbnails, read presenter notes and start timed playback. |
+| **Word** · DOCX | View formatted pages, tables and images, or switch to a mobile reading layout. |
+| **Spreadsheets** · XLSX, CSV, TSV | Fit columns to the screen, freeze headers, filter rows and copy ranges. |
+| **Books and text** · EPUB, TXT, Markdown | Adjust text size, use night mode and resume reading. |
+| **Images and archives** | Zoom into photos or inspect the contents of ZIP and supported RAR files. |
 
-The interface uses Manrope under the SIL Open Font License. See [the bundled license](app/src/main/assets/Manrope-OFL.txt).
+### Present with the laser pointer
 
-Folio reads files through Android's document picker and displays them on the device. It requires no account or internet permission.
+Open a PPTX file and choose **⋮ → Presentation controls → Laser pointer**. Drag across the slide to point. Lift your finger to resume navigation or press **Back** to exit pointer mode.
 
-## Folio 1.0
+Version 1.0.1 fixes a crash when a touch ends or Android cancels it. The launcher also uses an adaptive icon for round, square and themed Android launchers.
 
-The three-dot reader menu contains six or seven actions depending on whether persistent access is available. The four-square icon groups specialist controls by file type. Use **PDF tools → Simple PDF viewer** for a native vertical list without web rendering. The same fallback starts automatically if the interactive reader fails. The simple viewer omits markup, night mode and pinch zoom. Reopen the document to return to interactive mode.
+## Privacy and compatibility
 
-The home screen includes recent file sizes when available and progress for unfinished documents. Word reading layout includes a heading index with page text as fallback. PowerPoint presentation controls include a slide filmstrip. Sheets support copying cell ranges using A1 notation.
+The reader works without an account and requests no internet permission. Android’s file picker gives access to the documents you choose. Cloud providers, scanning and text recognition may require their own network access or component downloads.
 
-## Device requirements
+Complex Office layouts can differ from the original. PDF text search and read-aloud require Android 15 or newer. See the [format limits and device requirements](docs/guide.md#device-requirements) for biometric storage, scanning and optional on-device AI.
 
-- Scan and Latin-script OCR use Google Play services. Initial component downloads may be needed. Voice output uses the Android speech engine.
-- Experimental summaries and questions use Gemini Nano on supported devices with an available model. They use up to 5,000 characters from the current page or preview. Check answers against the source.
-- **Files → Private copies** uses Android Keystore and strong biometrics on Android 11 and newer. This stores an encrypted copy of up to 12 MB. The original is unchanged. The restore action exports an unencrypted file to a location you choose. Keep the original and remember the extension. Removing the app or changing biometric enrollment can invalidate access.
-- Tabs reopen documents from their URI. New windows and split screen depend on the device. Cloud files use Android document providers. File thumbnails depend on the provider.
-- Office printing uses the WebView print layout. Word exposes all rendered pages for printing. Pagination and fonts can differ from the original. Archive and OpenDocument previews are limited. Advanced Excel formats and original PowerPoint animations may be missing.
+## Build from source
 
-## Build
-
-Open this folder in Android Studio with Android SDK Platform 35 and JDK 17 or newer. You can also build and lint from a terminal.
+Install JDK 17 and Android SDK Platform 35. Open the project in Android Studio or run these commands from the repository root.
 
 ```sh
-./gradlew testDebugUnitTest assembleRelease bundleRelease lintRelease
+./gradlew testDebugUnitTest lintRelease assembleDebug
 ```
 
-Release outputs require signing. Use the same certificate for each update to an installed app. The 1.0 update for existing 0.6 testers uses the original test certificate. The separate 1.0 release APK and bundle use a new private key. Do not uninstall to switch certificates without first exporting private copies.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Release signing keys are kept outside the repository.
 
-For development, run `./gradlew assembleDebug`. Find the APK at `app/build/outputs/apk/debug/app-debug.apk`.
-
-## Verification
-
-Robolectric runs Android 15 framework tests with synthetic documents. For the PDF tests, PDFBox replaces Android's native page renderer on the host. The tests cover opening files through a provider, local resource responses, PDF fallback, menu size, library navigation, gestures and stored spreadsheet values.
-
-With Python, PyMuPDF, Playwright and Chromium at /usr/bin/chromium, run these from the project root.
-
-```sh
-python tests/vertical_pdf.py
-python tests/grid.py
-python tests/office.py
-```
-
-Before distribution, test an upgrade on Android with existing saved documents, rapid page turns, rotation, temporary provider permissions and low memory. Check voice output, biometric restore, scanner and optional AI on supported hardware.
-
-Version 1.0 adds cut, fade, push and wipe slide transitions, automatic control hiding during playback, text size and night reading options for text and EPUB, and recovery when the PDF web renderer fails. Transitions respect reduced motion when exposed by the browser.
+[Testing guide](docs/guide.md#verification) · [Office viewer dependencies](app/src/main/assets/office/vendor/README.md) · [Manrope font license](app/src/main/assets/Manrope-OFL.txt)

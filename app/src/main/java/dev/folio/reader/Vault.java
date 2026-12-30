@@ -54,7 +54,7 @@ final class Vault {
         File[] entries=files;
         new AlertDialog.Builder(host).setTitle("Private copies").setItems(choices,(dialog,i)->{
             if(i==0)new AlertDialog.Builder(host).setTitle("Keep your original")
-                .setMessage("Up to 12 MB. Only a copy is encrypted. Uninstalling Folio or changing biometric enrollment can make copies permanently inaccessible. Remember your file extension for restoring.")
+                .setMessage("Up to 12 MB. Only a copy is encrypted. Uninstalling folio or changing biometric enrollment can make copies permanently inaccessible. Remember your file extension for restoring.")
                 .setPositiveButton("Select file",(d,w)->host.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),310))
                 .setNegativeButton("Cancel",null).show();
             else{
