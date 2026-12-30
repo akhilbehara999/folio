@@ -10,7 +10,7 @@ import android.graphics.drawable.Drawable;
 /** The reader's line icons use a shared 24-unit grid. */
 final class FolioIcon extends Drawable {
     enum Kind { PDF, WORD, SLIDES, SHEET, BOOK, IMAGE, TEXT, FOLDER, BACK, PREVIOUS, NEXT,
-        LOCK, RESIZE, COMPRESS, CONVERT, TOOLS, SCAN, SEARCH, THEME, MORE, FIT, ROTATE, PLAY, PAUSE, PLUS, MINUS }
+        SHIELD, STAR, SORT, TRASH, PENCIL, EXPORT, INFO, EYE, LOCK, RESIZE, COMPRESS, CONVERT, TOOLS, SCAN, SEARCH, THEME, MORE, FIT, ROTATE, PLAY, PAUSE, PLUS, MINUS }
 
     private final Kind kind;
     private final int size;
@@ -80,6 +80,25 @@ final class FolioIcon extends Drawable {
             case MORE -> {
                 ink.setStyle(Paint.Style.FILL);
                 for (int y = 6; y <= 18; y += 6) canvas.drawCircle(12, y, 1.3f, ink);
+            }
+            case SHIELD -> {
+                Path shield=new Path();
+                shield.moveTo(12,2);shield.lineTo(20,5);shield.lineTo(20,11);
+                shield.quadTo(20,18,12,22);shield.quadTo(4,18,4,11);shield.lineTo(4,5);shield.close();
+                canvas.drawPath(shield,ink);line(canvas,8,11,11,14,16,9);
+            }
+            case TRASH -> {
+                line(canvas,3,6,21,6);line(canvas,9,6,9,3,15,3,15,6);
+                line(canvas,5,6,6,21,18,21,19,6);line(canvas,10,10,10,17);line(canvas,14,10,14,17);
+            }
+            case PENCIL -> {line(canvas,4,16,17,3,21,7,8,20,3,21,4,16);line(canvas,14,6,18,10);}
+            case SORT -> {line(canvas,3,6,21,6);line(canvas,3,12,16,12);line(canvas,3,18,11,18);}
+            case STAR -> line(canvas,12,2,15,9,22,9,16.5f,14,18.5f,21,12,17,5.5f,21,7.5f,14,2,9,9,9,12,2);
+            case EXPORT -> {line(canvas,12,3,12,15);line(canvas,7,10,12,15,17,10);line(canvas,4,15,4,20,20,20,20,15);}
+            case INFO -> {canvas.drawCircle(12,12,9,ink);line(canvas,12,11,12,16);canvas.drawCircle(12,7.5f,.45f,ink);}
+            case EYE -> {
+                Path lens=new Path();lens.moveTo(2,12);lens.quadTo(12,-2,22,12);lens.quadTo(12,26,2,12);
+                canvas.drawPath(lens,ink);canvas.drawCircle(12,12,3,ink);
             }
             case LOCK -> {
                 canvas.drawRoundRect(4,10,20,21,3,3,ink);

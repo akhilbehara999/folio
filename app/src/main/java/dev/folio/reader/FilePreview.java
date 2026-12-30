@@ -148,7 +148,24 @@ final class FilePreview {
         return new Page("Table", table(rows, truncated));
     }
 
-    static List<Page> officeOrBook(ZipFile zip, Format format) throws Exception {
+    // Private documents supply memory-backed parts, without writing a decrypted archive.
+    interface Parts {
+        ZipEntry getEntry(String path);
+        InputStream getInputStream(ZipEntry entry)throws IOException;
+        java.util.Enumeration<? extends ZipEntry> entries();
+    }
+    private record DiskParts(ZipFile file) implements Parts {
+        public ZipEntry getEntry(String path){return file.getEntry(path);}
+        public InputStream getInputStream(ZipEntry entry)throws IOException{return file.getInputStream(entry);}
+        public java.util.Enumeration<? extends ZipEntry> entries(){return file.entries();}
+    }
+    static List<Page> officeOrBook(ZipFile file,Format format)throws Exception{return officeOrBook(new DiskParts(file),format);}
+    static List<Page> archive(ZipFile file,String name)throws Exception{return archive(new DiskParts(file),name);}
+    static XmlPullParser parser(ZipFile file,String path)throws Exception{return parser(new DiskParts(file),path);}
+    static List<String> slidePaths(ZipFile file)throws Exception{return slidePaths(new DiskParts(file));}
+    static String transition(ZipFile file,String path)throws Exception{return transition(new DiskParts(file),path);}
+    static String notePath(ZipFile file,int index)throws Exception{return notePath(new DiskParts(file),index);}
+    static List<Page> officeOrBook(Parts zip, Format format) throws Exception {
         List<Page> pages = switch (format) {
             case SHEET -> workbook(zip);
             case BOOK -> ebook(zip);
@@ -158,7 +175,7 @@ final class FilePreview {
         return pages;
     }
 
-    private static List<Page> workbook(ZipFile zip) throws Exception {
+    private static List<Page> workbook(Parts zip) throws Exception {
         List<String> formats = numberFormats(zip);
         Map<String, String> links = relationships(zip, "xl/_rels/workbook.xml.rels", "xl/workbook.xml");
         List<String> shared = new ArrayList<>();
@@ -197,7 +214,7 @@ final class FilePreview {
         return pages;
     }
 
-    private static List<String> numberFormats(ZipFile zip) throws Exception {
+    private static List<String> numberFormats(Parts zip) throws Exception {
         List<String> styles = new ArrayList<>();
         if (zip.getEntry("xl/styles.xml") == null) return styles;
         Map<String, String> custom = new HashMap<>();
@@ -322,7 +339,7 @@ final class FilePreview {
         return value;
     }
 
-    private static List<Page> ebook(ZipFile zip) throws Exception {
+    private static List<Page> ebook(Parts zip) throws Exception {
         XmlPullParser container = parser(zip, "META-INF/container.xml");
         String packagePath = null;
         for (int event = container.getEventType(); event != XmlPullParser.END_DOCUMENT; event = container.next()) {
@@ -392,7 +409,7 @@ final class FilePreview {
         };
     }
 
-    private static Map<String, String> relationships(ZipFile zip, String path, String owner) throws Exception {
+    private static Map<String, String> relationships(Parts zip, String path, String owner) throws Exception {
         Map<String, String> links = new HashMap<>();
         XmlPullParser xml = parser(zip, path);
         for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
@@ -418,7 +435,7 @@ final class FilePreview {
         }
     }
 
-    static List<String> slidePaths(ZipFile zip) throws Exception {
+    static List<String> slidePaths(Parts zip) throws Exception {
         String owner="ppt/presentation.xml";
         Map<String,String> rels=relationships(zip,"ppt/_rels/presentation.xml.rels",owner);
         XmlPullParser xml=parser(zip,owner);
@@ -435,7 +452,7 @@ final class FilePreview {
         return order;
     }
 
-    static String notePath(ZipFile zip,int index)throws Exception {
+    static String notePath(Parts zip,int index)throws Exception {
         String slide=slidePaths(zip).get(index);
         String rel="ppt/slides/_rels/"+slide.substring(slide.lastIndexOf('/')+1)+".rels";
         for(String path:relationships(zip,rel,slide).values())
@@ -443,7 +460,7 @@ final class FilePreview {
         return null;
     }
 
-    static String transition(ZipFile zip,String path)throws Exception {
+    static String transition(Parts zip,String path)throws Exception {
         XmlPullParser xml=parser(zip,path);
         boolean transition=false;
         while(xml.next()!=XmlPullParser.END_DOCUMENT){
@@ -462,7 +479,7 @@ final class FilePreview {
         return "";
     }
 
-    static XmlPullParser parser(ZipFile zip, String path) throws Exception {
+    static XmlPullParser parser(Parts zip, String path) throws Exception {
         ZipEntry entry = zip.getEntry(path);
         if (entry == null || entry.isDirectory()) throw new IOException("The file is missing a required section.");
         try (InputStream input = zip.getInputStream(entry)) {
@@ -531,7 +548,7 @@ final class FilePreview {
                 .replace("\"", "&quot;").replace("'", "&#39;");
     }
 
-    static List<Page> archive(ZipFile zip,String name) throws Exception {
+    static List<Page> archive(Parts zip,String name) throws Exception {
         List<Page> pages=new ArrayList<>();
         String lower=name.toLowerCase(Locale.ROOT);
         if(lower.endsWith(".zip")||lower.endsWith(".cbz")){

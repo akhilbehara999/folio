@@ -61,7 +61,14 @@ Inputs are limited to 160 MiB. Image outputs support up to 16 megapixels, subjec
 
 1. Go to **Saved → Private copies**, create a password of at least eight characters and confirm it.
 2. Write a custom recovery question. Choose a separate, private answer of at least eight characters and enter it twice. Anyone who knows it can reset your password. Avoid public information such as birthdays. The question is visible from the recovery screen. Answers ignore capitalization and surrounding spaces.
-3. Unlock with your password and select **Add encrypted copy**. Your original remains unchanged. Tap a copy to export an unencrypted file. Choose **Lock now** when you finish.
+3. Unlock with your password and tap **Add**. Choose one or more files, up to 12 MiB each. The originals stay in their current locations.
+4. Tap a file to open a private preview. Use **Back** to return to the vault. The top lock closes it immediately. Password settings are in the top **⋮** menu.
+
+The search field filters private filenames and formats. Use **Starred**, **Images** or **Docs** to narrow the list. Tap the sort icon to order by newest, name or size.
+
+Long-press a row or use its **⋮** menu. **Rename** changes the encrypted filename. Keep the correct extension for previews. **Export a copy** writes an unencrypted copy to the destination you select. **Delete** asks for confirmation and permanently removes only the selected vault copy. Originals and previously exported files remain unchanged.
+
+Private previews support common images, PDFs, text, Word, PowerPoint, spreadsheets and EPUB. For formats without a preview, export a copy to use another app. Private previews have their own viewer and do not save reading progress, history or tabs.
 
 Use **Forgot password?** and answer your question to choose a new password. This preserves access to your existing files. Repeated incorrect attempts trigger a cooldown. If both secrets are lost, the files cannot be recovered. Keep backups outside folio. Clearing app data, losing the device key or uninstalling folio can make recovery impossible.
 

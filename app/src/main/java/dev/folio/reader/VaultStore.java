@@ -117,7 +117,9 @@ final class VaultStore {
         Access a=read();
         save(new Access(a.question,wrap(key,password,"password"),a.recovery));
     }
-    record Entry(File file,String title){}
+    record Entry(File file,String title){
+        long bytes(){return Math.max(0,file.length()-58-title.getBytes(StandardCharsets.UTF_8).length);}
+    }
     File add(byte[] key,String name,byte[] bytes)throws Exception{
         if(bytes.length>LIMIT)throw new IOException();
         File f=new File(dir,UUID.randomUUID()+".private");
@@ -140,7 +142,29 @@ final class VaultStore {
         }
         return result;
     }
+    private void checkEntry(File f)throws IOException{
+        if(!dir.equals(f.getParentFile())||!f.getName().endsWith(".private")||!f.isFile())
+            throw new IOException("Copy unavailable");
+    }
+    void delete(File f)throws IOException{
+        checkEntry(f);
+        Files.delete(f.toPath());
+    }
+    void rename(byte[] key,File f,String name)throws Exception{
+        checkEntry(f);
+        if(name.trim().isEmpty()||name.contains("/")||name.length()>255)throw new IOException();
+        byte[] title=seal(aes(key),"name:"+f.getName(),name.trim().getBytes(StandardCharsets.UTF_8));
+        // Replace just the authenticated name. Preserve the original encrypted payload.
+        try(DataInputStream in=new DataInputStream(new FileInputStream(f))){
+            int len=in.readUnsignedShort();
+            if(in.skipBytes(len)!=len||f.length()>LIMIT+4200||f.length()<len+30)throw new IOException();
+            byte[] body=new byte[(int)f.length()-len-2];
+            in.readFully(body);
+            atomic(f,new byte[]{(byte)(title.length>>8),(byte)title.length},title,body);
+        }
+    }
     byte[] export(byte[] key,File f)throws Exception{
+        checkEntry(f);
         try(DataInputStream in=new DataInputStream(new FileInputStream(f))){
             int len=in.readUnsignedShort();
             if(in.skipBytes(len)!=len || f.length()>LIMIT+4200)throw new IOException();

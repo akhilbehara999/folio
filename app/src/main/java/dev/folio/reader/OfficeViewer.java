@@ -53,11 +53,19 @@ final class OfficeViewer {
     static ReaderWebView create(Context context, File file, boolean slides, int start,
                                 IntConsumer swipe, Runnable zoom, BiConsumer<Integer, Integer> page,
                                 Runnable loadError, Runnable rendererError) {
+        return create(context,file,null,slides,start,swipe,zoom,page,loadError,rendererError);
+    }
+
+    static ReaderWebView create(Context context,File file,byte[] memory,boolean slides,int start,
+                                IntConsumer swipe,Runnable zoom,BiConsumer<Integer,Integer> page,
+                                Runnable loadError,Runnable rendererError){
         ReaderWebView view = new ReaderWebView(context, true, swipe, zoom);
+        if(memory!=null)view.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
         view.setBackgroundColor(0xFF080B11);
         view.setWebViewClient(new WebViewClient() {
             private java.util.List<String> order;
             private synchronized String effect(int index){
+                if(memory!=null)return "";
                 try(ZipFile zip=new ZipFile(file)){
                     if(order==null)order=FilePreview.slidePaths(zip);
                     return FilePreview.transition(zip,order.get(index));
@@ -83,7 +91,7 @@ final class OfficeViewer {
                                 name.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
                     }
                     if ("/office/document".equals(path)) {
-                        return response("application/octet-stream", null, new FileInputStream(file));
+                        return response("application/octet-stream", null, memory==null?new FileInputStream(file):new ByteArrayInputStream(memory));
                     }
                     String mime = switch (path) {
                         case "/office/viewer.html" -> "text/html";

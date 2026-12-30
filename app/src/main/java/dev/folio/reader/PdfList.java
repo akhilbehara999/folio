@@ -15,7 +15,8 @@ import java.util.function.IntConsumer;
 @SuppressLint("ViewConstructor")
 final class PdfList extends ListView {
     private final int count;
-    private final File source;
+    interface PageSource { Bitmap load(int index)throws Exception; }
+    private final PageSource source;
     private final Executor worker;
     private boolean fit;
     private boolean ready;
@@ -37,7 +38,7 @@ final class PdfList extends ListView {
             bind(image,bitmap);
             if(bitmap==null)worker.execute(()->{
                 try{
-                    Bitmap loaded=MainActivity.pageBitmap(source,index,1460);
+                    Bitmap loaded=source.load(index);
                     post(()->{
                         if(!isAttachedToWindow())return;
                         cache.put(index,loaded);
@@ -60,6 +61,9 @@ final class PdfList extends ListView {
             image.setLayoutParams(new AbsListView.LayoutParams(-1,Math.max(1,h)));
     }
     PdfList(Context context,File file,int total,int start,Executor executor,IntConsumer changed,Runnable tap){
+        this(context,index->MainActivity.pageBitmap(file,index,1460),total,start,executor,changed,tap);
+    }
+    PdfList(Context context,PageSource file,int total,int start,Executor executor,IntConsumer changed,Runnable tap){
         super(context);
         count=total;source=file;worker=executor;
         setDividerHeight(10);
