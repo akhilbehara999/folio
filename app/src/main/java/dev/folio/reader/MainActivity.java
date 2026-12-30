@@ -10,7 +10,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.ImageDecoder;
 import android.graphics.Typeface;
-import android.graphics.drawable.Animatable;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -27,9 +26,9 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -55,11 +54,12 @@ import java.util.zip.ZipFile;
 import static dev.folio.reader.FilePreview.Format;
 
 public final class MainActivity extends Activity {
-    private static final int INK = 0xFF221C33;
-    private static final int MUTED = 0xFF605A70;
-    private static final int PURPLE = 0xFF5544BF;
-    private static final int SURFACE = 0xFFF8F7FC;
-    private static final int LINE = 0xFFE7E2F0;
+    private static final int INK = 0xFF17243A;
+    private static final int MUTED = 0xFF566477;
+    private static final int ACCENT = 0xFF244FC0;
+    private static final int SURFACE = 0xFFF6F8FB;
+    private static final int LINE = 0xFFE1E7EF;
+    private static final int READER_BACKGROUND = 0xFFE9EDF3;
     private static final int WHITE = Color.WHITE;
     private static final int PICK_FILE = 100;
     private static final long MAX_COPY = 192L * 1024 * 1024;
@@ -74,14 +74,15 @@ public final class MainActivity extends Activity {
     private TextView nextButton;
     private TextView smallerButton;
     private TextView largerButton;
-    private WebView web;
+    private ReaderWebView web;
     private Future<?> operation;
     private Uri currentUri;
     private Document document;
     private int job;
     private int position;
-    private float zoom = 1f;
-    private Drawable drawablePage;
+    private ZoomPageView pageView;
+    private int officeCount;
+    private int officeRequested;
 
     private record Recent(String uri, String name, Format format) {}
     private record Info(String name, String mime, Format format) {}
@@ -188,26 +189,31 @@ public final class MainActivity extends Activity {
         brandText.leftMargin = dp(11);
         brand.addView(brandName, brandText);
         content.addView(brand);
-        space(content, 25);
+        space(content, 19);
 
         LinearLayout hero = column();
-        hero.setPadding(dp(21), dp(22), dp(21), dp(19));
+        hero.setPadding(dp(20), dp(22), dp(20), dp(19));
         GradientDrawable heroFill = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFFECE8FC, 0xFFF0EBFC, 0xFFF8EBF7});
-        heroFill.setCornerRadius(dp(26));
+                new int[]{0xFF162C57, 0xFF1C3D83, 0xFF2854BB});
+        heroFill.setCornerRadius(dp(22));
         hero.setBackground(heroFill);
-        TextView heading = label("Open a file", 34, INK, true);
-        heading.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        TextView heading = label("Open a file", 30, WHITE, true);
+        heading.setLetterSpacing(-0.025f);
         hero.addView(heading);
-        TextView description = label("Pick a document, image, or ebook from your device.", 15, MUTED, false);
-        description.setLineSpacing(dp(3), 1f);
+        TextView description = label("Read documents, slides, and images on your device.", 14, 0xFFDCE8FF, false);
+        description.setLineSpacing(dp(2), 1f);
         hero.addView(description);
-        space(hero, 19);
-        TextView browse = button("Browse files", WHITE, PURPLE, () -> pickFile(Format.UNKNOWN));
-        hero.addView(browse, new LinearLayout.LayoutParams(-1, dp(51)));
+        space(hero, 17);
+        TextView browse = button("Browse files", 0xFF1C3D83, WHITE, () -> pickFile(Format.UNKNOWN));
+        hero.addView(browse, new LinearLayout.LayoutParams(-1, dp(48)));
         content.addView(hero);
-        space(content, 25);
+        space(content, 22);
 
+        List<Recent> history = history();
+        if (!history.isEmpty()) {
+            addRecents(content, history);
+            space(content, 14);
+        }
         content.addView(label("Browse by format", 19, INK, true));
         space(content, 10);
         Format[] formats = {Format.PDF, Format.WORD, Format.SHEET, Format.SLIDES,
@@ -225,41 +231,34 @@ public final class MainActivity extends Activity {
             content.addView(pair);
             space(content, 8);
         }
+    }
 
-        space(content, 12);
+    private void addRecents(LinearLayout content, List<Recent> history) {
         content.addView(label("Recent files", 19, INK, true));
         space(content, 10);
-        List<Recent> history = history();
-        if (history.isEmpty()) {
-            TextView empty = label("Files you’ve opened will appear here.", 14, MUTED, false);
-            empty.setPadding(dp(15), dp(16), dp(15), dp(16));
-            empty.setBackground(shape(WHITE, 16, LINE));
-            content.addView(empty, new LinearLayout.LayoutParams(-1, -2));
-        } else {
-            for (Recent recent : history) {
-                LinearLayout item = row();
-                item.setPadding(dp(12), dp(10), dp(12), dp(10));
-                item.addView(mark(recent.format()), new LinearLayout.LayoutParams(dp(36), dp(36)));
-                LinearLayout details = column();
-                TextView name = label(recent.name(), 15, INK, true);
-                name.setMaxLines(2);
-                name.setEllipsize(TextUtils.TruncateAt.END);
-                details.addView(name);
-                details.addView(label(recent.format().label, 12, MUTED, false));
-                LinearLayout.LayoutParams detailsSize = new LinearLayout.LayoutParams(0, -2, 1);
-                detailsSize.leftMargin = dp(10);
-                item.addView(details, detailsSize);
-                item.addView(label("›", 22, MUTED, false));
-                clickable(item, WHITE, 16, LINE, () -> open(Uri.parse(recent.uri()), 0, false));
-                content.addView(item, new LinearLayout.LayoutParams(-1, -2));
-                space(content, 7);
-            }
+        for (Recent recent : history) {
+            LinearLayout item = row();
+            item.setPadding(dp(12), dp(10), dp(12), dp(10));
+            item.addView(mark(recent.format()), new LinearLayout.LayoutParams(dp(36), dp(36)));
+            LinearLayout details = column();
+            TextView name = label(recent.name(), 15, INK, true);
+            name.setMaxLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            details.addView(name);
+            details.addView(label(recent.format().label, 12, MUTED, false));
+            LinearLayout.LayoutParams detailsSize = new LinearLayout.LayoutParams(0, -2, 1);
+            detailsSize.leftMargin = dp(10);
+            item.addView(details, detailsSize);
+            item.addView(label("›", 22, MUTED, false));
+            clickable(item, WHITE, 16, LINE, () -> open(Uri.parse(recent.uri()), 0, false));
+            content.addView(item, new LinearLayout.LayoutParams(-1, -2));
+            space(content, 7);
         }
     }
 
     private View formatTile(Format format, String caption) {
         LinearLayout tile = row();
-        tile.setPadding(dp(9), dp(7), dp(7), dp(7));
+        tile.setPadding(dp(10), dp(7), dp(7), dp(7));
         tile.addView(mark(format), new LinearLayout.LayoutParams(dp(35), dp(35)));
         LinearLayout text = column();
         text.addView(label(format.label, 14, INK, true));
@@ -275,16 +274,17 @@ public final class MainActivity extends Activity {
 
     private TextView mark(Format format) {
         String mark = switch (format) {
-            case PDF -> "P";
-            case WORD -> "W";
-            case SHEET -> "▦";
-            case SLIDES -> "▣";
-            case IMAGE -> "◇";
-            case BOOK -> "▤";
-            case TEXT -> "Aa";
+            case PDF -> "PDF";
+            case WORD -> "DOC";
+            case SHEET -> "XLS";
+            case SLIDES -> "PPT";
+            case IMAGE -> "IMG";
+            case BOOK -> "EPUB";
+            case TEXT -> "TXT";
             case UNKNOWN -> "•";
         };
-        TextView view = label(mark, 16, format.ink, true);
+        TextView view = label(mark, mark.length() > 3 ? 9 : 10, format.ink, true);
+        view.setLetterSpacing(0.04f);
         view.setGravity(Gravity.CENTER);
         view.setBackground(shape(format.background, 10, 0));
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -295,7 +295,6 @@ public final class MainActivity extends Activity {
         discardReader();
         currentUri = uri;
         position = requestedPosition;
-        zoom = 1f;
         createRoot();
         header("Opening file", "");
         FrameLayout loading = new FrameLayout(this);
@@ -315,7 +314,8 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     document = opened;
-                    position = Math.max(0, Math.min(requestedPosition, document.count() - 1));
+                    position = isOffice() ? Math.max(0, requestedPosition)
+                            : Math.max(0, Math.min(requestedPosition, document.count() - 1));
                     if (remember) persistAccess(uri);
                     addRecent(uri, opened.info());
                     showReader();
@@ -371,7 +371,13 @@ public final class MainActivity extends Activity {
         File cached = File.createTempFile("preview-", ".cache", getCacheDir());
         boolean keep = false;
         try {
-            copy(uri, cached);
+            boolean office = format == Format.WORD || format == Format.SLIDES;
+            copy(uri, cached, office ? OfficeViewer.MAX_FILE : MAX_COPY);
+            if (office) {
+                OfficeViewer.validate(cached, format == Format.SLIDES);
+                keep = true;
+                return new Document(info, Collections.emptyList(), cached, null, 0);
+            }
             if (format == Format.PDF) {
                 try (PdfRenderer renderer = pdf(cached)) {
                     int count = renderer.getPageCount();
@@ -423,14 +429,14 @@ public final class MainActivity extends Activity {
         return stream;
     }
 
-    private void copy(Uri uri, File dest) throws IOException {
+    private void copy(Uri uri, File dest, long limit) throws IOException {
         try (InputStream input = stream(uri); FileOutputStream output = new FileOutputStream(dest)) {
             byte[] buffer = new byte[32768];
             long copied = 0;
             for (int bytes; (bytes = input.read(buffer)) != -1; ) {
                 if (Thread.currentThread().isInterrupted()) throw new IOException("Preview canceled.");
                 copied += bytes;
-                if (copied > MAX_COPY) throw new IOException("This file exceeds the 192 MB preview limit.");
+                if (copied > limit) throw new IOException("This file exceeds the " + (limit / (1024 * 1024)) + " MB preview limit.");
                 output.write(buffer, 0, bytes);
             }
         }
@@ -446,64 +452,87 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private boolean isOffice() {
+        Format format = document.info().format();
+        return format == Format.WORD || format == Format.SLIDES;
+    }
+
     private void showReader() {
         createRoot();
         header(document.info().name(), document.info().format().label);
         viewport = new FrameLayout(this);
-        viewport.setBackgroundColor(0xFFF0EDF5);
+        viewport.setBackgroundColor(READER_BACKGROUND);
         root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        boolean visual = document.info().format() == Format.PDF || document.image() != null;
-        if (document.count() > 1 || visual) {
-            LinearLayout controls = row();
-            controls.setPadding(dp(9), dp(7), dp(9), dp(7));
-            controls.setBackgroundColor(WHITE);
-            if (document.count() > 1) {
-                priorButton = control("‹", "Previous page", () -> move(-1));
-                controls.addView(priorButton, new LinearLayout.LayoutParams(dp(42), dp(48)));
-                positionLabel = label("", 13, INK, true);
-                positionLabel.setGravity(Gravity.CENTER);
-                positionLabel.setMaxLines(2);
-                positionLabel.setEllipsize(TextUtils.TruncateAt.END);
-                controls.addView(positionLabel, new LinearLayout.LayoutParams(0, dp(48), 1));
-                nextButton = control("›", "Next page", () -> move(1));
-                controls.addView(nextButton, new LinearLayout.LayoutParams(dp(42), dp(48)));
-            } else {
-                positionLabel = label("", 13, INK, true);
-                positionLabel.setPadding(dp(8), 0, 0, 0);
-                controls.addView(positionLabel, new LinearLayout.LayoutParams(0, -2, 1));
-            }
-            if (visual) {
-                smallerButton = control("−", "Zoom out", () -> resize(-0.25f));
-                largerButton = control("+", "Zoom in", () -> resize(0.25f));
-                controls.addView(smallerButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
-                controls.addView(largerButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            }
-            root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout controls = row();
+        controls.setPadding(dp(12), dp(7), dp(12), dp(7));
+        controls.setBackgroundColor(WHITE);
+        boolean paged = isOffice() || document.count() > 1;
+        if (paged) {
+            priorButton = control("‹", "Previous page", () -> move(-1));
+            controls.addView(priorButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
-        render();
+        positionLabel = label("", 13, INK, true);
+        positionLabel.setGravity(Gravity.CENTER);
+        positionLabel.setMaxLines(2);
+        positionLabel.setEllipsize(TextUtils.TruncateAt.END);
+        controls.addView(positionLabel, new LinearLayout.LayoutParams(0, dp(48), 1));
+        if (paged) {
+            nextButton = control("›", "Next page", () -> move(1));
+            controls.addView(nextButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            View divider = new View(this);
+            divider.setBackgroundColor(LINE);
+            LinearLayout.LayoutParams dividerSize = new LinearLayout.LayoutParams(dp(1), dp(25));
+            dividerSize.setMargins(dp(6), 0, dp(6), 0);
+            controls.addView(divider, dividerSize);
+        }
+        smallerButton = control("−", "Zoom out", () -> resize(0.8f));
+        largerButton = control("+", "Zoom in", () -> resize(1.25f));
+        controls.addView(smallerButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        controls.addView(largerButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+
+        if (isOffice()) showOffice();
+        else render();
     }
 
     private void render() {
         disposeWeb();
         viewport.removeAllViews();
-        if (priorButton != null) enabled(priorButton, position > 0);
-        if (nextButton != null) enabled(nextButton, position + 1 < document.count());
+        pageView = null;
         if (document.image() != null) {
-            drawablePage = document.image();
-            showVisual(drawablePage);
+            showVisual(document.image());
         } else if (document.file() != null) {
             renderPdf();
         } else {
-            FilePreview.Page page = document.pages().get(position);
-            if (positionLabel != null) positionLabel.setText(getString(R.string.section_position, page.title(), position + 1, document.count()));
-            showHtml(page.html());
+            showHtml(document.pages().get(position).html());
         }
+        updateControls();
+    }
+
+    private void showOffice() {
+        officeRequested = position;
+        Info info = document.info();
+        web = OfficeViewer.create(this, document.file(), info.format() == Format.SLIDES, position,
+                this::move, this::updateControls, (index, count) -> {
+                    if (document == null || !isOffice()) return;
+                    position = index;
+                    officeRequested = index;
+                    officeCount = count;
+                    updateControls();
+                }, () -> {
+                    officeRequested = position;
+                    updateControls();
+                }, () -> {
+                    if (document == null) return;
+                    discardReader();
+                    showError(info, "The document renderer stopped. Reopen the file to try again.");
+                });
+        viewport.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        updateControls();
     }
 
     private void renderPdf() {
-        updateZoomControls();
-        drawablePage = null;
         ProgressBar busy = new ProgressBar(this);
         viewport.addView(busy, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
         int ticket = ++job;
@@ -522,8 +551,7 @@ public final class MainActivity extends Activity {
                         bitmap.recycle();
                         return;
                     }
-                    drawablePage = new BitmapDrawable(getResources(), bitmap);
-                    showVisual(drawablePage);
+                    showVisual(new BitmapDrawable(getResources(), bitmap));
                 });
             } catch (Exception failure) {
                 runOnUiThread(() -> {
@@ -540,90 +568,95 @@ public final class MainActivity extends Activity {
 
     private void showVisual(Drawable drawable) {
         viewport.removeAllViews();
-        FrameLayout target = viewport;
-        target.post(() -> {
-            if (target != viewport || drawable != drawablePage || currentUri == null) return;
-            target.removeAllViews();
-            int availableWidth = target.getWidth() - dp(24);
-            int availableHeight = target.getHeight() - dp(24);
-            int naturalWidth = Math.max(1, drawable.getIntrinsicWidth());
-            int naturalHeight = Math.max(1, drawable.getIntrinsicHeight());
-            float fit = Math.min(Math.max(1, availableWidth) / (float) naturalWidth,
-                    Math.max(1, availableHeight) / (float) naturalHeight);
-            int width = Math.max(1, Math.round(naturalWidth * fit * zoom));
-            int height = Math.max(1, Math.round(naturalHeight * fit * zoom));
-            ScrollView vertical = new ScrollView(this);
-            vertical.setFillViewport(true);
-            HorizontalScrollView horizontal = new HorizontalScrollView(this);
-            horizontal.setFillViewport(true);
-            FrameLayout canvas = new FrameLayout(this);
-            canvas.setMinimumWidth(Math.max(target.getWidth(), width + dp(24)));
-            canvas.setMinimumHeight(Math.max(target.getHeight(), height + dp(24)));
-            ImageView image = new ImageView(this);
-            image.setImageDrawable(drawable);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            image.setContentDescription(document.info().format() == Format.PDF ? "PDF page " + (position + 1) : document.info().name());
-            canvas.addView(image, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
-            horizontal.addView(canvas, new FrameLayout.LayoutParams(-2, -2));
-            vertical.addView(horizontal, new ScrollView.LayoutParams(-1, -2));
-            target.addView(vertical, new FrameLayout.LayoutParams(-1, -1));
-            if (drawable instanceof Animatable animation) animation.start();
-        });
-        updateZoomControls();
+        String description = document.info().format() == Format.PDF
+                ? getString(R.string.pdf_page, position + 1) : document.info().name();
+        pageView = new ZoomPageView(this, drawable, description, this::move, this::updateControls);
+        viewport.addView(pageView, new FrameLayout.LayoutParams(-1, -1));
+        updateControls();
     }
 
-    private void updateZoomControls() {
-        if (positionLabel != null) {
-            positionLabel.setText(document.count() > 1
-                    ? getString(R.string.page_position, position + 1, document.count())
-                    : getString(R.string.zoom_percent, Math.round(zoom * 100)));
+    private void updateControls() {
+        if (document == null || positionLabel == null) return;
+        int count = isOffice() ? officeCount : document.count();
+        float scale = pageView != null ? pageView.zoom() : web != null ? web.zoom() : 1f;
+        if (priorButton != null) enabled(priorButton, count > 0 && position > 0);
+        if (nextButton != null) enabled(nextButton, position + 1 < count);
+        if (count > 1) {
+            String title = switch (document.info().format()) {
+                case WORD, PDF -> getString(R.string.page_label);
+                case SLIDES -> getString(R.string.slide_label);
+                default -> document.pages().get(position).title();
+            };
+            positionLabel.setText(getString(R.string.section_position, title, position + 1, count));
+        } else if (pageView != null || web != null && count > 0) {
+            positionLabel.setText(getString(R.string.zoom_percent, Math.round(scale * 100)));
+        } else {
+            positionLabel.setText("");
         }
-        if (smallerButton != null) enabled(smallerButton, zoom > 1f);
-        if (largerButton != null) enabled(largerButton, zoom < 3f);
+        boolean canZoom = count > 0 && (pageView != null || web != null);
+        enabled(smallerButton, canZoom && scale > 1.01f);
+        enabled(largerButton, canZoom && scale < 3.99f);
     }
 
     private void showHtml(String html) {
-        web = new WebView(this);
+        ReaderWebView preview = new ReaderWebView(this, false, this::move, this::updateControls);
+        web = preview;
         web.setBackgroundColor(WHITE);
-        web.getSettings().setBlockNetworkLoads(true);
-        web.getSettings().setAllowFileAccess(false);
-        web.getSettings().setAllowContentAccess(false);
-        web.getSettings().setBuiltInZoomControls(true);
-        web.getSettings().setDisplayZoomControls(false);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true;
+            }
+
+            @Override public void onScaleChanged(WebView view, float oldScale, float newScale) {
+                preview.updateScale(newScale);
+            }
+
+            @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                Info info = document.info();
+                discardReader();
+                showError(info, "The document renderer stopped. Reopen the file to try again.");
                 return true;
             }
         });
         viewport.addView(web, new FrameLayout.LayoutParams(-1, -1));
         web.loadDataWithBaseURL(null, """
                 <!doctype html><html><head><meta charset="utf-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=4">
                 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
                 <style>
-                body{background:#fff;color:#221c33;font:16px/1.6 sans-serif;margin:22px auto;
+                body{background:#fff;color:#17243a;font:16px/1.6 sans-serif;margin:22px auto;
                 padding:0 18px;max-width:740px;overflow-wrap:anywhere}
                 h1,h2,h3{line-height:1.2} p{white-space:pre-wrap}
                 pre{white-space:pre-wrap;font:14px/1.6 monospace}
                 table{border-collapse:collapse;font-size:14px;max-width:100%;overflow-wrap:normal}
-                td,th{border:1px solid #e7e2f0;padding:7px 10px;min-width:42px;white-space:pre-wrap}
-                tr:nth-child(even){background:#f8f7fc} blockquote{margin-inline:12px}
+                td,th{border:1px solid #e1e7ef;padding:7px 10px;min-width:42px;white-space:pre-wrap}
+                tr:nth-child(even){background:#f6f8fb} blockquote{margin-inline:12px}
                 </style></head><body>
                 """ + html + "</body></html>", "text/html", "UTF-8", null);
     }
 
     private void move(int delta) {
         if (document == null) return;
+        if (isOffice()) {
+            int requested = officeRequested + delta;
+            if (web == null || requested < 0 || requested >= officeCount) return;
+            officeRequested = requested;
+            web.evaluateJavascript("window.folioGoToPage?.(" + requested + ")", null);
+            return;
+        }
         int requested = position + delta;
         if (requested < 0 || requested >= document.count()) return;
         position = requested;
         render();
     }
 
-    private void resize(float delta) {
-        zoom = Math.max(1f, Math.min(3f, zoom + delta));
-        if (drawablePage != null) showVisual(drawablePage);
-        else updateZoomControls();
+    private void resize(float factor) {
+        if (pageView != null) pageView.zoomBy(factor);
+        else if (web != null) {
+            float scale = web.zoom();
+            float target = Math.max(1f, Math.min(4f, scale * factor));
+            if (Math.abs(target - scale) > 0.005f) web.zoomBy(target / scale);
+        }
     }
 
     private void showError(Info info, String message) {
@@ -638,20 +671,22 @@ public final class MainActivity extends Activity {
         space(content, 8);
         content.addView(description);
         space(content, 18);
-        content.addView(button("Browse files", WHITE, PURPLE, () -> pickFile(Format.UNKNOWN)),
+        content.addView(button("Browse files", WHITE, ACCENT, () -> pickFile(Format.UNKNOWN)),
                 new LinearLayout.LayoutParams(-1, dp(50)));
         root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
     private void header(String title, String subtitle) {
         LinearLayout bar = row();
-        bar.setPadding(dp(8), dp(6), dp(16), dp(6));
-        TextView back = control("‹", "Back to library", this::showHome);
+        bar.setPadding(dp(10), dp(6), dp(16), dp(6));
+        bar.setBackgroundColor(WHITE);
+        TextView back = control("←", "Back to library", this::showHome);
         bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         LinearLayout content = column();
         TextView name = label(title, 17, INK, true);
         name.setSingleLine();
         name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        content.setPadding(dp(10), 0, 0, 0);
         content.addView(name);
         if (!subtitle.isEmpty()) content.addView(label(subtitle, 12, MUTED, false));
         bar.addView(content, new LinearLayout.LayoutParams(0, -2, 1));
@@ -699,7 +734,7 @@ public final class MainActivity extends Activity {
     }
 
     private TextView control(String text, String description, Runnable action) {
-        TextView view = button(text, PURPLE, 0xFFF2EEFD, action);
+        TextView view = button(text, ACCENT, 0xFFF0F4FD, action);
         view.setTextSize(23);
         view.setContentDescription(description);
         return view;
@@ -719,7 +754,7 @@ public final class MainActivity extends Activity {
 
     private void clickable(View view, int fill, int radius, int border, Runnable action) {
         GradientDrawable background = shape(fill, radius, border);
-        view.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x275544BF),
+        view.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x27244FC0),
                 background, shape(WHITE, radius, 0)));
         view.setFocusable(true);
         view.setOnClickListener(ignored -> action.run());
@@ -803,11 +838,12 @@ public final class MainActivity extends Activity {
         if (operation != null) operation.cancel(true);
         if (document != null) {
             delete(document.file());
-            if (document.image() instanceof Animatable animation) animation.stop();
         }
         disposeWeb();
         document = null;
-        drawablePage = null;
+        pageView = null;
+        officeCount = 0;
+        officeRequested = 0;
         viewport = null;
         positionLabel = null;
         priorButton = null;
@@ -818,9 +854,10 @@ public final class MainActivity extends Activity {
 
     private void disposeWeb() {
         if (web == null) return;
-        if (web.getParent() instanceof FrameLayout parent) parent.removeView(web);
-        web.destroy();
+        WebView disposed = web;
         web = null;
+        if (disposed.getParent() instanceof FrameLayout parent) parent.removeView(disposed);
+        disposed.destroy();
     }
 
     private static void delete(File file) {

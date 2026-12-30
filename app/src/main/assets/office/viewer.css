@@ -1,0 +1,60 @@
+:root {
+  background: #e9edf3;
+  color: #17243a;
+  font-family: system-ui, sans-serif;
+}
+body {
+  margin: 0;
+}
+#surface {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: 12px;
+}
+.slides #surface {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#deck {
+  width: 100%;
+  margin-inline: auto;
+}
+#sheet {
+  overflow: hidden;
+  position: relative;
+  width: 100%;
+}
+#paper {
+  position: absolute;
+  left: var(--paper-left, 0);
+  top: 0;
+  width: max-content;
+  transform: scale(var(--paper-scale, 1));
+  transform-origin: top left;
+}
+#paper .docx-wrapper {
+  display: block;
+  padding: 0;
+  background: transparent;
+}
+#paper section.docx {
+  margin: 0;
+  box-shadow: 0 1px 3px #17243a33;
+}
+#paper [hidden] {
+  display: none !important;
+}
+#status {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  text-align: center;
+  line-height: 1.5;
+  pointer-events: none;
+}
+#status[hidden] {
+  display: none;
+}

@@ -11,7 +11,6 @@ import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -133,38 +132,12 @@ final class FilePreview {
 
     static List<Page> officeOrBook(ZipFile zip, Format format) throws Exception {
         List<Page> pages = switch (format) {
-            case WORD -> Collections.singletonList(new Page("Document", paragraphs(parser(zip, "word/document.xml"), false)));
             case SHEET -> workbook(zip);
-            case SLIDES -> presentation(zip);
             case BOOK -> ebook(zip);
             default -> throw new IOException("This file format is unavailable.");
         };
         if (pages.isEmpty()) throw new IOException("The file contains no readable pages.");
         return pages;
-    }
-
-    private static String paragraphs(XmlPullParser xml, boolean slide) throws Exception {
-        StringBuilder body = new StringBuilder();
-        StringBuilder paragraph = new StringBuilder();
-        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
-            if (event == XmlPullParser.START_TAG) {
-                switch (xml.getName()) {
-                    case "t" -> paragraph.append(xml.nextText());
-                    case "tab" -> paragraph.append("    ");
-                    case "br", "cr" -> paragraph.append('\n');
-                    default -> { }
-                }
-            } else if (event == XmlPullParser.END_TAG && "p".equals(xml.getName())) {
-                String text = paragraph.toString();
-                if (!text.trim().isEmpty()) {
-                    String tag = slide && body.length() == 0 ? "h1" : "p";
-                    body.append("<").append(tag).append(">").append(escape(text))
-                            .append("</").append(tag).append(">");
-                }
-                paragraph.setLength(0);
-            }
-        }
-        return body.length() == 0 ? "<p>No text on this page.</p>" : body.toString();
     }
 
     private static List<Page> workbook(ZipFile zip) throws Exception {
@@ -262,28 +235,6 @@ final class FilePreview {
         }
         if ("b".equals(type)) return "1".equals(value) ? "TRUE" : "FALSE";
         return value;
-    }
-
-    private static List<Page> presentation(ZipFile zip) throws Exception {
-        Map<String, String> links = relationships(zip, "ppt/_rels/presentation.xml.rels", "ppt/presentation.xml");
-        XmlPullParser xml = parser(zip, "ppt/presentation.xml");
-        List<Page> pages = new ArrayList<>();
-        int total = 0;
-        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
-            if (event != XmlPullParser.START_TAG || !"sldId".equals(xml.getName())) continue;
-            String id = xml.getAttributeValue("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
-            if (id == null) id = xml.getAttributeValue("http://purl.oclc.org/ooxml/officeDocument/relationships", "id");
-            String path = links.get(id);
-            if (path == null) continue;
-            String html = paragraphs(parser(zip, path), true);
-            if (pages.size() >= MAX_SECTIONS - 1 || total + html.length() > MAX_PREVIEW_CHARACTERS) {
-                addLimitPage(pages);
-                break;
-            }
-            pages.add(new Page("Slide " + (pages.size() + 1), html));
-            total += html.length();
-        }
-        return pages;
     }
 
     private static List<Page> ebook(ZipFile zip) throws Exception {
