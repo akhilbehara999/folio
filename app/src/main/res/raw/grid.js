@@ -54,6 +54,22 @@
         width = table.offsetWidth; height = table.offsetHeight;
         apply(fitted ? fitScale() : scale); scrollTo(0,0);
     };
+    window.copyRange = range => {
+        const parts = /^([A-Z]{1,3})([1-9]\d*):([A-Z]{1,3})([1-9]\d*)$/.exec(range.trim().toUpperCase());
+        if (!parts) return null;
+        const col = letters => [...letters].reduce((n,c)=>n*26+c.charCodeAt(0)-64,0)-1;
+        const left=col(parts[1]), right=col(parts[3]), top=Number(parts[2])-1, end=Number(parts[4])-1;
+        if(left>right || right>=256 || top>end || end>=body.rows.length || (end-top+1)*(right-left+1)>10000)return null;
+        const output=[];
+        for(let i=top;i<=end;i++){
+            const row=body.rows[i];
+            if(row.hidden)continue;
+            const values=[];
+            for(let j=left;j<=right;j++)values.push(row.cells[j]?.textContent || '');
+            output.push(values.join('\t'));
+        }
+        return output.join('\n');
+    };
     window.sortRows = (col,order) => {
         if(col<0 || col>=table.rows[0].cells.length)return;
         const key = row => row.cells[col]?.textContent || "";

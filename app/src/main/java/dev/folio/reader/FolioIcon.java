@@ -10,7 +10,7 @@ import android.graphics.drawable.Drawable;
 /** The reader's line icons use a shared 24-unit grid. */
 final class FolioIcon extends Drawable {
     enum Kind { PDF, WORD, SLIDES, SHEET, BOOK, IMAGE, TEXT, FOLDER, BACK, PREVIOUS, NEXT,
-        SCAN, SEARCH, THEME, MORE, FIT, ROTATE, PLAY, PAUSE, PLUS, MINUS }
+        TOOLS, SCAN, SEARCH, THEME, MORE, FIT, ROTATE, PLAY, PAUSE, PLUS, MINUS }
 
     private final Kind kind;
     private final int size;
@@ -70,6 +70,7 @@ final class FolioIcon extends Drawable {
             }
             case PREVIOUS -> line(canvas, 14, 6, 8, 12, 14, 18);
             case NEXT -> line(canvas, 10, 6, 16, 12, 10, 18);
+            case TOOLS -> {for(int x=4;x<=14;x+=10)for(int y=4;y<=14;y+=10)canvas.drawRoundRect(x,y,x+6,y+6,1,1,ink);}
             case SEARCH -> {canvas.drawCircle(10,10,6.5f,ink);line(canvas,15,15,21,21);}
             case THEME -> {canvas.drawCircle(12,12,8.5f,ink);ink.setStyle(Paint.Style.FILL);canvas.drawArc(3.5f,3.5f,20.5f,20.5f,90,180,true,ink);}
             case SCAN -> {

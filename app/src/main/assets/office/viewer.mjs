@@ -52,6 +52,11 @@ async function word(buffer) {
     const pages = [...paper.querySelectorAll('.docx-wrapper > section.docx')];
     if (!pages.length) throw new Error('Empty document');
 
+    window.folioContents = () => pages.map((page,i) => {
+        const heading = page.querySelector('h1,h2,h3,[class*="heading"]') ||
+            [...page.querySelectorAll('p')].find(el => el.textContent.trim());
+        return heading?.textContent.trim().slice(0,80) || 'Page '+(i+1);
+    });
     let current = null;
     let currentIndex = -1;
     let whole = false;
@@ -112,6 +117,47 @@ async function slides(buffer) {
     fitSlide();
     window.addEventListener('resize', fitSlide);
 
+    const strip = document.createElement('nav');
+    strip.id = 'filmstrip';
+    strip.hidden = true;
+    document.body.append(strip);
+    const thumbnails = new Map();
+    const visible = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            const button=entry.target;
+            if(entry.isIntersecting && !thumbnails.has(button)){
+                const thumb=viewer.renderThumbnailToContainer(Number(button.value),button,{width:112,height:72});
+                if(thumb) thumbnails.set(button,thumb);
+            } else if(!entry.isIntersecting && thumbnails.has(button)){
+                thumbnails.get(button).dispose();
+                thumbnails.delete(button);
+            }
+        }
+    },{root:strip,rootMargin:'120px'});
+    window.toggleStrip = () => {
+        if(!strip.childElementCount){
+            for(let i=0;i<viewer.slideCount;i++){
+                const button=document.createElement('button');
+                button.value=i;
+                button.textContent=String(i+1);
+                button.setAttribute('aria-label','Slide '+(i+1));
+                button.onclick=()=>window.folioGoToPage(i);
+                strip.append(button);
+                visible.observe(button);
+            }
+        }
+        strip.hidden=!strip.hidden;
+        selectSlide(viewer.currentSlideIndex);
+        return !strip.hidden;
+    };
+    function selectSlide(index){
+        if(strip.hidden)return;
+        strip.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        const item=strip.children[index];
+        if(!item)return;
+        item.setAttribute('aria-current','true');
+        strip.scrollLeft=item.offsetLeft-(strip.clientWidth-item.offsetWidth)/2;
+    }
     let request = 0;
     window.folioGoToPage = async index => {
         if (index < 0 || index >= viewer.slideCount) return;
@@ -120,6 +166,7 @@ async function slides(buffer) {
         try {
             await viewer.goToSlide(index);
             if (ticket === request) {
+                selectSlide(index);
                 animateTurn(deck, Math.sign(index - previous));
                 publish(index, viewer.slideCount);
             }

@@ -41,3 +41,6 @@ with sync_playwright() as api:
  p.evaluate('filterRows("");sortRows(0,1)')
  assert p.locator('tr:visible').count()==80
  print('PASS frozen header, filter and reset')
+ assert p.evaluate("copyRange('A1:B2')") == ('2026000123456789\t2026000123456789\n'*2).strip()
+ assert p.evaluate("copyRange('Z1:A10')") is None
+ print('PASS range copying')

@@ -70,3 +70,25 @@ body {
 #paper.mobile section.docx article { columns: auto !important; }
 #paper.mobile section.docx :is(p,span) { font-size: var(--read-size, 17px) !important; line-height: 1.55 !important; }
 #paper.mobile section.docx :is(table,img) { max-width: 100% !important; }
+#filmstrip:not([hidden]) {
+  display:flex; gap:8px; overflow-x:auto; position:fixed; z-index:100;
+  bottom:0; left:0; right:0; padding:8px; background:#101623ef;
+}
+#filmstrip button {
+  flex:none; width:128px; height:106px; display:flex; align-items:center;
+  justify-content:center; flex-direction:column-reverse; gap:5px;
+  color:#eef4ff; background:#20293a; border:2px solid transparent;
+  border-radius:12px; font:600 12px system-ui;
+}
+#filmstrip button[aria-current] {border-color:#86bbff}
+#filmstrip button * {pointer-events:none}
+@media print {
+  :root {background:white}
+  #surface {padding:0;min-height:0}
+  #sheet {height:auto!important;overflow:visible}
+  #paper {position:static;transform:none;width:auto}
+  #paper .docx-wrapper > section.docx[hidden] {display:block!important}
+  #paper section.docx {box-shadow:none;break-after:page;max-width:100%}
+  #paper section.docx:last-of-type {break-after:auto}
+  #filmstrip {display:none!important}
+}

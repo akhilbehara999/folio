@@ -31,13 +31,19 @@ The interface uses Manrope under the SIL Open Font License. See [the bundled lic
 
 Folio reads files through Android's document picker and displays them on the device. It requires no account or internet permission.
 
-## Version 0.5 device requirements
+## Folio 0.6
+
+The three-dot reader menu contains six or seven actions depending on whether persistent access is available. The four-square icon groups specialist controls by file type. Use **PDF tools → Simple PDF viewer** for a native vertical list without web rendering. The same fallback starts automatically if the interactive reader fails. The simple viewer omits markup, night mode and pinch zoom. Reopen the document to return to interactive mode.
+
+The home screen includes recent file sizes when available and progress for unfinished documents. Word reading layout includes a heading index with page text as fallback. PowerPoint presentation controls include a slide filmstrip. Sheets support copying cell ranges using A1 notation.
+
+## Device requirements
 
 - Scan and Latin-script OCR use Google Play services. Initial component downloads may be needed. Voice output uses the Android speech engine.
 - Experimental summaries and questions use Gemini Nano on supported devices with an available model. They use up to 5,000 characters from the current page or preview. Check answers against the source.
 - **Files → Private copies** uses Android Keystore and strong biometrics on Android 11 and newer. This stores an encrypted copy of up to 12 MB. The original is unchanged. The restore action exports an unencrypted file to a location you choose. Keep the original and remember the extension. Removing the app or changing biometric enrollment can invalidate access.
 - Tabs reopen documents from their URI. New windows and split screen depend on the device. Cloud files use Android document providers. File thumbnails depend on the provider.
-- Office printing uses the current WebView preview. It does not convert every page of a Word document. Archive and OpenDocument previews are limited. Advanced Excel formats and original PowerPoint animations may be missing.
+- Office printing uses the WebView print layout. Word exposes all rendered pages for printing. Pagination and fonts can differ from the original. Archive and OpenDocument previews are limited. Advanced Excel formats and original PowerPoint animations may be missing.
 
 ## Build
 
