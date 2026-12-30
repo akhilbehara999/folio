@@ -9,23 +9,30 @@
   Open PDFs, present slides and explore spreadsheets on your phone.
 </p>
 <p align="center">
-  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.1.0/folio-1.1.0.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.1.0">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.2.0/folio-1.2.0.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.2.0">Release notes</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">Reader guide</a>
 </p>
 
-## Install 1.1.0
+## Install 1.2.0
 
 | Your device | Download |
 | --- | --- |
-| First install or upgrading from a release APK | [folio-1.1.0.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.1.0/folio-1.1.0.apk?raw=true) |
-| Already using the 0.6 test build or an update APK | [folio-1.1.0-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.1.0/folio-1.1.0-update.apk?raw=true) |
+| First install or upgrading from a release APK | [folio-1.2.0.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.2.0/folio-1.2.0.apk?raw=true) |
+| Already using the 0.6 test build or an update APK | [folio-1.2.0-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.2.0/folio-1.2.0-update.apk?raw=true) |
 
 Open the downloaded file and choose **Install** or **Update**. Both APKs have the same features. The update APK uses the earlier test certificate for compatibility.
 
 > If Android reports a signature conflict, try the other APK. Uninstalling can permanently erase encrypted private copies. Export them first.
 
-## New in 1.1.0
+## New in 1.2.0
+
+- **Private copies** uses a password with a custom recovery question. You can reset the password without replacing your files. Choose an answer other people cannot guess. [Read the recovery guide](docs/guide.md#private-copies).
+- **Universal search** filters filenames, saved items, open tabs, formats, tools and settings as you type. Encrypted filenames stay private.
+- **AMOLED black** is the default. Light and Follow system remain available.
+- The resizer, compressor and converter now share a file preview, clearer controls and a size comparison before saving.
+
+## File tools
 
 Open **Files** for three tools that work on your device. Preview the result and save a separate copy. Find encrypted copies under **Saved → Private copies**.
 
@@ -60,7 +67,7 @@ Version 1.0.1 fixes a crash when a touch ends or Android cancels it. The launche
 
 The reader works without an account and requests no internet permission. Android’s file picker gives access to the documents you choose. Cloud providers, scanning and text recognition may require their own network access or component downloads.
 
-Complex Office layouts can differ from the original. PDF text search and read-aloud require Android 15 or newer. See the [format limits and device requirements](docs/guide.md#device-requirements) for biometric storage, scanning and optional on-device AI.
+Complex Office layouts can differ from the original. PDF text search and read-aloud require Android 15 or newer. See the [format limits and device requirements](docs/guide.md#device-requirements) for private storage, scanning and optional on-device AI.
 
 ## Build from source
 

@@ -37,6 +37,44 @@ public class ReaderTest {
             assertNotNull(find(root,"Browse files"));
         }
     }
+    private View description(View root,String name){
+        var matches=new java.util.ArrayList<View>();
+        root.findViewsWithText(matches,name,View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        return matches.get(0);
+    }
+    @Test public void universalSearchAndTheme(){
+        var prefs=org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("library",0);
+        prefs.edit().clear().putInt("theme",0).putString("history",
+            """
+            [{"uri":"content://docs/1","name":"Travel expenses.xlsx","format":"SHEET"}]
+            """)
+            .putBoolean("starcontent://docs/1",true).commit();
+        try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
+            var root=c.get().getWindow().getDecorView();
+            assertEquals(2,prefs.getInt("theme",-1));
+            description(root,"Theme").performClick();
+            var theme=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertNotNull(find(theme.getWindow().getDecorView(),"✓   AMOLED black"));
+            assertNull(find(theme.getWindow().getDecorView(),"Midnight"));
+            theme.dismiss();
+            description(root,"Universal search").performClick();
+            var search=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            View panel=search.getWindow().getDecorView();
+            android.widget.EditText input=(android.widget.EditText)find(panel,"");
+            input.setText("xlsx travel");
+            assertNotNull(find(panel,"Travel expenses.xlsx"));
+            find(panel,"Saved").performClick();
+            assertNotNull(find(panel,"Travel expenses.xlsx"));
+            find(panel,"Tools").performClick();
+            assertNull(find(panel,"Travel expenses.xlsx"));
+            input.setText("compress");
+            assertNotNull(find(panel,"File compressor"));
+            input.setText("password");
+            assertNotNull(find(panel,"Private copies"));
+            search.dismiss();
+        }finally{prefs.edit().clear().commit();}
+    }
+
     @Test public void gestures(){
         PageSwipe swipe=new PageSwipe(1);
         swipe.track(MotionEvent.obtain(0,0,0,200,100,0),true);

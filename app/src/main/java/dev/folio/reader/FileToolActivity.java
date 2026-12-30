@@ -1,9 +1,9 @@
 package dev.folio.reader;
 
-import android.app.Activity;
+import static dev.folio.reader.FolioIcon.Kind;
 import android.content.Intent;
 import android.graphics.*;
-import android.graphics.drawable.GradientDrawable;
+
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
@@ -18,40 +18,28 @@ import java.util.concurrent.*;
 
 import static dev.folio.reader.FileTools.*;
 
-public final class FileToolActivity extends Activity {
+public final class FileToolActivity extends StudioActivity {
     private static final int PICK=400, SAVE=401, FOLDER=402;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private String tool,name,target,outputName;
     private Uri original;
     private Source source;
     private File input,output;
-    private LinearLayout body;
-    private ScrollView scroll;
-    private int ink,muted,card,accent;
     private boolean busy;
     private int quality=72;
     private EditText width,height,page;
     private CheckBox locked,all;
     private TextView message;
     private boolean linking;
+    private Bitmap thumbnail;
+    private int lastWidth,lastHeight;
+    private boolean keepRatio=true;
+    private int lastPage=1;
+    private boolean reviewing;
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         tool=getIntent().getStringExtra("tool");
-        boolean light=getIntent().getBooleanExtra("light",false);
-        ink=light?0xff14203c:0xfff4f6fc;
-        muted=light?0xff54617b:0xffaab7cf;
-        card=light?Color.WHITE:0xff1b2435;
-        accent=light?0xff245dc8:0xff96bdff;
-        if(light)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        scroll=new ScrollView(this);
-        scroll.setBackgroundColor(getIntent().getIntExtra("surface",0xff0c1019));
-        scroll.setFitsSystemWindows(true);
-        body=new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(22),dp(16),dp(22),dp(36));
-        scroll.addView(body,new FrameLayout.LayoutParams(-1,-2));
-        setContentView(scroll);
         header();
         if(state==null)pick();
         else {
@@ -108,6 +96,10 @@ public final class FileToolActivity extends Activity {
         if(code==PICK){
             clearFiles();
             source=null;
+            lastWidth=lastHeight=0;
+            lastPage=1;
+            reviewing=false;
+            thumbnail=null;
             target=null;
             original=uri;
             run("Reading file…",()->{
@@ -121,6 +113,11 @@ public final class FileToolActivity extends Activity {
                     copy(in,out,LIMIT);
                 }
                 source=inspect(input,name,tool);
+                if(source.image()){
+                    double scale=Math.min(1,480./Math.max(source.width(),source.height()));
+                    try{thumbnail=scaled(source,Math.max(1,(int)(source.width()*scale)),Math.max(1,(int)(source.height()*scale)));}
+                    catch(IOException ignored){}
+                }
             },this::options);
         }else if(source==null){
             header(); choose();
@@ -158,6 +155,7 @@ public final class FileToolActivity extends Activity {
 
     private void done(String result){
         header();
+        reviewing=false;
         text("Saved",23,ink,true);
         text(result,15,muted,false);
         button("Choose another file",this::pick,true);
@@ -165,13 +163,9 @@ public final class FileToolActivity extends Activity {
     }
 
     private void header(){
-        body.removeAllViews();
-        scroll.scrollTo(0,0);
-        TextView back=text("‹   Files",16,accent,true);
-        back.setGravity(Gravity.CENTER_VERTICAL);
-        back.setMinHeight(dp(48));
-        back.setOnClickListener(v->finish());
-        text(tool,27,ink,true);
+        Kind icon=tool.equals(RESIZE)?Kind.RESIZE:tool.equals(CONVERT)?Kind.CONVERT:Kind.COMPRESS;
+        int tint=tool.equals(RESIZE)?accent:tool.equals(CONVERT)?(light?0xff7443bc:0xffc7a5ff):(light?0xff007862:0xff67e3be);
+        top(tool,icon,tint,this::finish);
     }
 
     private void choose(){
@@ -186,11 +180,26 @@ public final class FileToolActivity extends Activity {
     private void options(){
         header();
         String info=source.image()?source.width()+" × "+source.height()+" px":source.pdf()?source.pages()+" pages":source.ext().toUpperCase(Locale.ROOT);
-        TextView file=text(name+"\n"+info+"  ·  "+size(input.length()),15,ink,true);
-        file.setBackground(round(card,18));
-        file.setPadding(dp(16),dp(16),dp(16),dp(16));
-        file.setMaxLines(4);
-        file.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        reviewing=false;
+        LinearLayout file=row();
+        file.setBackground(round(card,22));
+        file.setPadding(dp(12),dp(12),dp(12),dp(12));
+        ImageView image=symbol(source.pdf()?Kind.PDF:source.image()?Kind.IMAGE:Kind.WORD,accent,28);
+        if(thumbnail!=null){
+            image.setImageBitmap(thumbnail);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setClipToOutline(true);
+        }
+        file.addView(image,dp(68),dp(68));
+        LinearLayout detail=column();
+        detail.setPadding(dp(14),0,0,0);
+        TextView filename=label(name,15,ink,true);
+        filename.setMaxLines(2);
+        filename.setEllipsize(TextUtils.TruncateAt.END);
+        detail.addView(filename);
+        detail.addView(label(info+"  ·  "+size(input.length()),13,muted,false));
+        file.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
+        add(file,-2);
         if(target==null)target=source.ext();
         switch(tool){
             case RESIZE -> resizeOptions();
@@ -202,19 +211,45 @@ public final class FileToolActivity extends Activity {
     }
 
     private void resizeOptions(){
-        width=number("Width in pixels",source.width());
-        height=number("Height in pixels",source.height());
-        locked=checkBox("Keep aspect ratio",true);
+        text("Dimensions",17,ink,true);
+        LinearLayout fields=row();
+        width=dimension(fields,"Width · px",lastWidth==0?source.width():lastWidth);
+        TextView times=label("×",20,muted,false);
+        times.setGravity(Gravity.CENTER);
+        fields.addView(times,dp(32),-2);
+        height=dimension(fields,"Height · px",lastHeight==0?source.height():lastHeight);
+        add(fields,-2);
+        locked=checkBox("Keep aspect ratio",keepRatio);
         link(width,height,(double)source.height()/source.width());
         link(height,width,(double)source.width()/source.height());
         locked.setOnCheckedChangeListener((v,on)->{if(on)width.setText(width.getText().toString());});
-        choices(new String[]{"25%","50%","75%","100%"},3,i->{
+        text("Quick scale",14,muted,true);
+        choices(new String[]{"25%","50%","75%","100%"},lastWidth==0?3:-1,i->{
             linking=true;
             width.setText(String.valueOf(Math.max(1,Math.round(source.width()*(i+1)/4f))));
             height.setText(String.valueOf(Math.max(1,Math.round(source.height()*(i+1)/4f))));
             linking=false;
         });
         text("Up to 16 megapixels. The copy keeps its image format.",13,muted,false);
+    }
+
+    private EditText dimension(LinearLayout fields,String title,int value){
+        LinearLayout col=column();
+        col.setBackground(round(card,18));
+        col.setPadding(dp(13),dp(10),dp(13),dp(6));
+        col.addView(label(title,13,muted,true));
+        EditText edit=new EditText(this);
+        edit.setContentDescription(title);
+        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        edit.setText(String.valueOf(value));
+        edit.setSelectAllOnFocus(true);
+        edit.setTextSize(22);
+        edit.setTextColor(ink);
+        edit.setBackground(null);
+        col.addView(edit,-1,dp(48));
+        fields.addView(col,new LinearLayout.LayoutParams(0,-2,1));
+        return edit;
     }
 
     private void link(EditText a,EditText b,double ratio){
@@ -243,11 +278,14 @@ public final class FileToolActivity extends Activity {
             public void onStartTrackingTouch(SeekBar bar){}
             public void onStopTrackingTouch(SeekBar bar){}
         });
+        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(accent));
+        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
         add(slider,48);
+        choices(new String[]{"Small","Balanced","Detailed"},-1,i->slider.setProgress(new int[]{35,72,90}[i]));
         text("Lower quality usually makes a smaller file.",14,muted,false);
-        text(source.pdf()?"Pages become images. Text search, links, forms and digital signatures will be lost.":
+        note(source.pdf()?"Pages become images. Text search, links, forms and digital signatures will be lost.":
             source.image()?"Large images may be downscaled. PNG colors may change. Image metadata is removed.":
-            "Optimizes embedded pictures and document data. Text-only files may already be small.",15,accent,false);
+            "Optimizes embedded pictures and document data. Text-only files may already be small.");
     }
 
     private void conversionOptions(){
@@ -258,11 +296,11 @@ public final class FileToolActivity extends Activity {
         choices(formats.stream().map(s->s.toUpperCase(Locale.ROOT)).toArray(String[]::new),
                 formats.indexOf(target),i->target=formats.get(i));
         if(source.pdf()){
-            page=number("Page number  ·  1–"+source.pages(),1);
+            page=number("Page number  ·  1–"+source.pages(),lastPage);
             all=checkBox("Export every page to a folder",false);
             all.setOnCheckedChangeListener((v,on)->page.setEnabled(!on));
             text("Each page is exported as a separate image.",14,muted,false);
-        }else text("JPG and JPEG are the same format. JPEG and PDF use a white background for transparent pixels. Large images are scaled to at most 16 megapixels.",14,muted,false);
+        }else note("JPG and JPEG are equivalent. Transparent areas appear white in JPEG and PDF. Maximum size is 16 MP.");
     }
 
     private void prepare(){
@@ -288,6 +326,8 @@ public final class FileToolActivity extends Activity {
             w=Math.max(1,(int)(w*scale));
             h=Math.max(1,(int)(h*scale));
         }
+        lastWidth=w;lastHeight=h;lastPage=index+1;
+        if(locked!=null)keepRatio=locked.isChecked();
         int x=w,y=h,p=index;
         String suffix=tool.equals(RESIZE)?"-"+x+"x"+y:tool.equals(COMPRESS)?"-compressed":source.pdf()?"-page-"+(p+1):"-converted";
         outputName=base()+suffix+"."+target;
@@ -302,8 +342,14 @@ public final class FileToolActivity extends Activity {
         int dot=name.lastIndexOf('.');
         return (dot>0?name.substring(0,dot):name).replace('/','_');
     }
+    @Override public void onBackPressed(){
+        if(reviewing&&!busy)options();
+        else super.onBackPressed();
+    }
     private void preview(){
         header();
+        reviewing=true;
+        text("Ready to save",19,ink,true);
         if(!target.equals("pdf")&&(source.image()||source.pdf())){
             BitmapFactory.Options opts=new BitmapFactory.Options();
             opts.inJustDecodeBounds=true;
@@ -320,7 +366,16 @@ public final class FileToolActivity extends Activity {
             text(w+" × "+h+" px",14,muted,false);
         }
         text(outputName,17,ink,true);
-        text(size(input.length())+"   →   "+size(output.length()),19,accent,true);
+        LinearLayout sizes=row();
+        sizes.setBackground(round(card,18));
+        sizes.setPadding(dp(16),dp(14),dp(16),dp(14));
+        for(boolean original:new boolean[]{true,false}){
+            LinearLayout side=column();
+            side.addView(label(original?"Original":"New copy",13,muted,false));
+            side.addView(label(size(original?input.length():output.length()),18,original?ink:accent,true));
+            sizes.addView(side,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        add(sizes,-2);
         if(tool.equals(COMPRESS)){
             long saved=input.length()-output.length();
             text(size(saved)+" saved  ·  "+String.format(Locale.getDefault(),"%.1f%%",100.*saved/input.length()),15,muted,false);
@@ -414,37 +469,4 @@ public final class FileToolActivity extends Activity {
         add(field,52);
         return field;
     }
-    private void button(String value,Runnable click,boolean primary){
-        TextView v=label(value,16,primary?Color.WHITE:ink,true);
-        v.setBackground(round(primary?0xff3864da:card,28));
-        v.setGravity(Gravity.CENTER);
-        v.setOnClickListener(view->click.run());
-        add(v,54);
-    }
-    private TextView label(String value,int size,int color,boolean bold){
-        TextView v=new TextView(this);
-        v.setText(value);v.setTextSize(size);v.setTextColor(color);
-        v.setTypeface(getResources().getFont(R.font.manrope));
-        v.setFontVariationSettings(bold?"'wght' 690":"'wght' 480");
-        v.setLineSpacing(dp(2),1);
-        return v;
-    }
-    private TextView text(String value,int size,int color,boolean bold){
-        TextView v=label(value,size,color,bold);
-        add(v,-2);
-        return v;
-    }
-    private void add(View v,int height){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,height<0?-2:dp(height));
-        p.topMargin=dp(13);
-        body.addView(v,p);
-    }
-    private GradientDrawable round(int color,int radius){
-        GradientDrawable d=new GradientDrawable();
-        d.setColor(color); d.setCornerRadius(dp(radius));
-        return d;
-    }
-    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
-    private String size(long n){return android.text.format.Formatter.formatFileSize(this,n);}
-    private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
 }

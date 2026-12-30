@@ -76,9 +76,9 @@ import static dev.folio.reader.FolioIcon.Kind;
 public final class MainActivity extends Activity {
     private int INK = 0xFFF4F6FC;
     private int MUTED = 0xFFA2ADC1;
-    private int SURFACE = 0xFF0C1019;
+    private int SURFACE = Color.BLACK;
     private static final int LINE = 0x1CFFFFFF;
-    private static final int READER_BACKGROUND = 0xFF080B11;
+    private static final int READER_BACKGROUND = Color.BLACK;
     private static final int WHITE = Color.WHITE;
     private static final int PICK_FILE = 100;
     private static final long MAX_COPY = 192L * 1024 * 1024;
@@ -127,7 +127,6 @@ public final class MainActivity extends Activity {
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
-        if(Build.VERSION.SDK_INT>=30)vault=new Vault(this,worker);
         applyPalette();
         if(state!=null){
             tab=state.getInt("tab",0);
@@ -193,7 +192,6 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         discardReader();
         if(speech!=null) speech.shutdown();
-        if(Build.VERSION.SDK_INT>=30)vault.close();
         worker.shutdownNow();
         covers.shutdownNow();
         super.onDestroy();
@@ -240,7 +238,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if(Build.VERSION.SDK_INT>=30 && (request==310||request==311) && result==RESULT_OK && data!=null && data.getData()!=null)vault.authorize(request,data.getData());
         if(request==201 && result==RESULT_OK){
             GmsDocumentScanningResult scan=GmsDocumentScanningResult.fromActivityResultIntent(data);
             if(scan!=null && scan.getPdf()!=null){
@@ -255,7 +252,6 @@ public final class MainActivity extends Activity {
     }
 
     private int tab;
-    private Vault vault;
     private boolean light;
     private android.speech.tts.TextToSpeech speech;
     private int systemBars(){
@@ -263,11 +259,12 @@ public final class MainActivity extends Activity {
     }
 
     private void applyPalette(){
-        int mode = preferences().getInt("theme", 0);
+        int mode = preferences().getInt("theme", 2);
+        if(mode==0)preferences().edit().putInt("theme",2).apply();
         light = mode == 1 || (mode == 3 && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO);
         INK = light ? 0xff172140 : 0xfff4f6fc;
         MUTED = light ? 0xff586480 : 0xffa2adc1;
-        SURFACE = light ? 0xffeff3fc : mode == 2 ? Color.BLACK : 0xff0c1019;
+        SURFACE = light ? 0xffeff3fc : Color.BLACK;
         getWindow().getDecorView().setSystemUiVisibility(systemBars());
     }
 
@@ -303,7 +300,7 @@ public final class MainActivity extends Activity {
         brand.setPadding(dp(11), 0, 0, 0);
         mast.addView(brand, new LinearLayout.LayoutParams(0,-2,1));
         mast.addView(iconButton(Kind.SCAN,"Scan document",this::scan),new LinearLayout.LayoutParams(dp(48),dp(48)));
-        mast.addView(iconButton(Kind.SEARCH,"Find files",this::searchLibrary),new LinearLayout.LayoutParams(dp(48),dp(48)));
+        mast.addView(iconButton(Kind.SEARCH,"Universal search",this::searchLibrary),new LinearLayout.LayoutParams(dp(48),dp(48)));
         mast.addView(iconButton(Kind.THEME,"Theme",this::themes),new LinearLayout.LayoutParams(dp(48),dp(48)));
         content.addView(mast);
         space(content, 24);
@@ -350,9 +347,8 @@ public final class MainActivity extends Activity {
             space(content, 8);
             content.addView(label("Processed on this device. Your originals stay unchanged.",13,MUTED,false));
         }
-        if (tab == 2 && Build.VERSION.SDK_INT >= 30) {
-            content.addView(tool("Private copies",vault::show),new LinearLayout.LayoutParams(-1,dp(48)));
-            space(content,14);
+        if (tab == 2) {
+            toolCard(content,"Private copies", Kind.LOCK,0x899aff,"Password-protected files on this device");
         }
         LinearLayout nav = row();
         nav.setBackground(glass(30,false));
@@ -379,6 +375,11 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void launchTool(String name){
+        startActivity(new Intent(this, name.equals("Private copies")?VaultActivity.class:FileToolActivity.class)
+                .putExtra("tool",name).putExtra("light",light).putExtra("surface",SURFACE));
+    }
+
     private void toolCard(LinearLayout content, String name, Kind kind, int color, String summary) {
         LinearLayout card = row();
         card.setPadding(dp(15), dp(20), dp(12), dp(20));
@@ -393,8 +394,7 @@ public final class MainActivity extends Activity {
         text.addView(label(summary, 13, MUTED, false));
         card.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
         card.addView(icon(Kind.NEXT,18), new LinearLayout.LayoutParams(dp(22), dp(24)));
-        glassAction(card, 23, false, () -> startActivity(new Intent(this, FileToolActivity.class)
-                .putExtra("tool", name).putExtra("light", light).putExtra("surface", SURFACE)));
+        glassAction(card, 23, false, () -> launchTool(name));
         content.addView(card);
         space(content, 13);
     }
@@ -1916,10 +1916,10 @@ public final class MainActivity extends Activity {
     private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
     private void themes(){
         Actions menu=new Actions();
-        String[] names={"Midnight","Light","AMOLED black","Follow system"};
+        String[] names={"AMOLED black","Light","Follow system"};
         for(int i=0;i<names.length;i++){
-            int choice=i;
-            menu.add((i==preferences().getInt("theme",0)?"✓   ":"")+names[i],()->{
+            int choice=new int[]{2,1,3}[i];
+            menu.add((choice==preferences().getInt("theme",2)?"✓   ":"")+names[i],()->{
                 preferences().edit().putInt("theme",choice).apply();showHome();
             });
         }
@@ -1931,13 +1931,146 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle(title).setView(field).setNegativeButton("Cancel",null)
             .setPositiveButton("Go",(d,i)->done.accept(field.getText().toString().trim())).show();
     }
+    private record Shortcut(String title,String terms,Kind icon,Runnable action){}
     private void searchLibrary(){
-        input("Find a recent file",query->{
-            Actions results=new Actions();
-            for(Recent f:history())if(f.name().toLowerCase(java.util.Locale.ROOT).contains(query.toLowerCase(java.util.Locale.ROOT)))
-                results.add(f.name(),()->open(Uri.parse(f.uri()),0,false));
-            if(results.list.getChildCount()==2)toast("No matching files");else results.show();
+        android.app.Dialog dialog=new android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar);
+        LinearLayout panel=column();
+        panel.setBackgroundColor(SURFACE);
+        panel.setFitsSystemWindows(true);
+        dialog.setContentView(panel);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        LinearLayout top=row();
+        top.setPadding(dp(6),dp(12),dp(16),dp(10));
+        top.addView(iconButton(Kind.BACK,"Close search",dialog::dismiss),dp(48),dp(48));
+        LinearLayout pill=row();
+        pill.setBackground(glass(28,false));
+        pill.setPadding(dp(15),0,dp(4),0);
+        pill.addView(icon(Kind.SEARCH,20),dp(22),dp(22));
+        EditText query=new EditText(this);
+        query.setBackground(null);
+        query.setSingleLine(true);
+        query.setTextSize(15);
+        query.setTextColor(INK);
+        query.setHintTextColor(MUTED);
+        query.setHint("Files, formats or tools");
+        query.setTypeface(getResources().getFont(R.font.manrope));
+        query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        query.setPadding(dp(10),0,0,0);
+        pill.addView(query,new LinearLayout.LayoutParams(0,dp(54),1));
+        TextView clear=tool("×",()->query.setText(null));
+        clear.setTextSize(23);
+        clear.setContentDescription("Clear search");
+        pill.addView(clear,dp(48),dp(48));
+        top.addView(pill,new LinearLayout.LayoutParams(0,-2,1));
+        panel.addView(top);
+        HorizontalScrollView rail=new HorizontalScrollView(this);
+        rail.setHorizontalScrollBarEnabled(false);
+        LinearLayout filters=row();
+        filters.setPadding(dp(18),dp(4),dp(18),dp(8));
+        rail.addView(filters);
+        panel.addView(rail);
+        ScrollView scroller=new ScrollView(this);
+        LinearLayout results=column();
+        results.setPadding(dp(18),dp(4),dp(18),dp(24));
+        scroller.addView(results);
+        panel.addView(scroller,new LinearLayout.LayoutParams(-1,0,1));
+        java.util.LinkedHashMap<String,Recent> files=new java.util.LinkedHashMap<>();
+        for(Recent f:history())files.put(f.uri(),f);
+        tabs.forEach((uri,title)->files.putIfAbsent(uri.toString(),new Recent(uri.toString(),title,FilePreview.format(title,""))));
+        List<Shortcut> shortcuts=new ArrayList<>();
+        shortcuts.add(new Shortcut(FileTools.RESIZE,"dimensions pixels scale photo jpg png",Kind.RESIZE,()->launchTool(FileTools.RESIZE)));
+        shortcuts.add(new Shortcut(FileTools.COMPRESS,"reduce size pdf docx photos pptx jpg",Kind.COMPRESS,()->launchTool(FileTools.COMPRESS)));
+        shortcuts.add(new Shortcut(FileTools.CONVERT,"pdf jpeg jpg png webp",Kind.CONVERT,()->launchTool(FileTools.CONVERT)));
+        shortcuts.add(new Shortcut("Private copies","vault password lock recovery",Kind.LOCK,()->launchTool("Private copies")));
+        shortcuts.add(new Shortcut("Scan document","camera pdf",Kind.SCAN,this::scan));
+        shortcuts.add(new Shortcut("Theme","light dark amoled black system",Kind.THEME,this::themes));
+        shortcuts.add(new Shortcut("Saved","favorites bookmarks",Kind.BOOK,()->{tab=2;showHome();}));
+        for(Format fmt:Format.values())if(fmt!=Format.UNKNOWN)
+            shortcuts.add(new Shortcut("Browse "+fmt.label,switch(fmt){
+                case SHEET -> "excel xlsx csv tsv";case SLIDES -> "powerpoint pptx";case WORD -> "docx";
+                case IMAGE -> "png jpg jpeg webp";case TEXT -> "txt md json";default -> fmt.label;
+            },Kind.FOLDER,()->pickFile(fmt)));
+        int[] active={0};
+        Runnable render=()->{
+            results.removeAllViews();
+            scroller.scrollTo(0,0);
+            String q=query.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            clear.setVisibility(q.isEmpty()?View.GONE:View.VISIBLE);
+            java.util.function.Predicate<String> matches=s->{
+                String data=s.toLowerCase(java.util.Locale.ROOT);
+                for(String token:q.split("\\s+"))if(!data.contains(token))return false;
+                return true;
+            };
+            int found=0;
+            if(active[0]!=4)for(Recent f:files.values()){
+                Uri uri=Uri.parse(f.uri());
+                boolean star=saved(f.uri()),openTab=tabs.containsKey(uri);
+                if((active[0]==2&&!star)||(active[0]==3&&!openTab))continue;
+                String detail=f.format().label+(star?"  ·  Saved":"")+(openTab?"  ·  Open tab":"");
+                if(!matches.test(f.name()+" "+detail))continue;
+                if(found++==0)searchHeading(results,"Files");
+                searchItem(results,formatIcon(f.format()),f.name(),detail,()->{dialog.dismiss();open(uri,0,false);});
+            }
+            int actions=0;
+            if(active[0]==0||active[0]==4)for(Shortcut item:shortcuts){
+                if(!matches.test(item.title+" "+item.terms))continue;
+                if(actions++==0)searchHeading(results,"Tools and shortcuts");
+                searchItem(results,icon(item.icon,21),item.title,null,()->{dialog.dismiss();item.action.run();});
+            }
+            if(found+actions==0)searchHeading(results,"No matches in this view");
+            space(results,14);
+            results.addView(button("Browse device and cloud",()->{dialog.dismiss();pickFile(Format.UNKNOWN);}),-1,dp(52));
+        };
+        String[] titles={"All","Files","Saved","Open tabs","Tools"};
+        for(int i=0;i<titles.length;i++){
+            int index=i;
+            TextView chip=tool(titles[i],()->{
+                active[0]=index;
+                for(int n=0;n<filters.getChildCount();n++){
+                    TextView v=(TextView)filters.getChildAt(n);
+                    v.setBackground(glass(24,index==n));
+                    v.setTextColor(index==n?WHITE:INK);
+                    v.setSelected(n==index);
+                }
+                render.run();
+            });
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,dp(48));
+            lp.rightMargin=dp(8);
+            chip.setPadding(dp(17),0,dp(17),0);
+            filters.addView(chip,lp);
+        }
+        query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable e){render.run();}
         });
+        filters.getChildAt(0).performClick();
+        query.requestFocus();
+        dialog.show();
+        dialog.getWindow().setLayout(-1,-1);
+    }
+    private void searchHeading(LinearLayout list,String heading){
+        space(list,12);
+        list.addView(label(heading,15,MUTED,true));
+        space(list,8);
+    }
+    private void searchItem(LinearLayout list,ImageView image,String name,String detail,Runnable click){
+        LinearLayout line=row();
+        line.setPadding(dp(10),dp(6),dp(10),dp(6));
+        line.addView(image,dp(40),dp(42));
+        LinearLayout copy=column();
+        copy.setPadding(dp(9),0,dp(4),0);
+        TextView title=label(name,15,INK,true);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        copy.addView(title);
+        if(detail!=null)copy.addView(label(detail,12,MUTED,false));
+        line.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        line.addView(icon(Kind.NEXT,16),dp(20),dp(24));
+        glassAction(line,17,false,click);
+        list.addView(line);
+        space(list,6);
     }
     private final ExecutorService covers=Executors.newSingleThreadExecutor();
     private void thumbnail(Uri uri,ImageView target){

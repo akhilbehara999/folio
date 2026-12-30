@@ -39,7 +39,7 @@ The home screen includes recent file sizes when available and progress for unfin
 
 ## File tools
 
-The **Files** tab creates new copies on your device. Use **Home → Browse files** to read an existing document, and **Saved → Private copies** for biometric storage.
+The **Files** tab creates new copies on your device. Use **Home → Browse files** to read an existing document, and **Saved → Private copies** for password-protected storage.
 
 | Tool | Inputs | Output |
 | --- | --- | --- |
@@ -57,11 +57,29 @@ PDF compression flattens text, forms, links and signatures. Keep the original fo
 
 Inputs are limited to 160 MiB. Image outputs support up to 16 megapixels, subject to available memory. PDF-to-image exports use up to 200 dpi, 10 megapixels and a 6,000 px long edge per page. PDF compression accepts up to 1,500 pages. Document optimization accepts up to 10,000 entries and 400 MiB of expanded data.
 
+## Private copies
+
+1. Go to **Saved → Private copies**, create a password of at least eight characters and confirm it.
+2. Write a custom recovery question. Choose a separate, private answer of at least eight characters and enter it twice. Anyone who knows it can reset your password. Avoid public information such as birthdays. The question is visible from the recovery screen. Answers ignore capitalization and surrounding spaces.
+3. Unlock with your password and select **Add encrypted copy**. Your original remains unchanged. Tap a copy to export an unencrypted file. Choose **Lock now** when you finish.
+
+Use **Forgot password?** and answer your question to choose a new password. This preserves access to your existing files. Repeated incorrect attempts trigger a cooldown. If both secrets are lost, the files cannot be recovered. Keep backups outside folio. Clearing app data, losing the device key or uninstalling folio can make recovery impossible.
+
+**Upgrading from older versions** — Set up the new password first. Under **Earlier copies**, each import needs the original Android biometric authorization once. These old files never stored their filenames. Supply the original extension when exporting them. If the old key has been invalidated, use the original documents. New copies need no fingerprint.
+
+The vault encrypts file names and contents with AES-GCM. The password and recovery answer each unlock the same random data key through independent salted PBKDF2 envelopes protected by Android Keystore. The vault locks in the background except during an active file picker, which has a two-minute timeout.
+
+## Search and appearance
+
+Tap the magnifying glass on Home, Files or Saved. Combine keywords in any order and filter by Files, Saved, Open tabs or Tools. This searches the folio library and shortcuts. Use **Browse device and cloud** for other locations. Private filenames and file contents are excluded.
+
+The theme menu offers AMOLED black, Light and Follow system. Existing Midnight users switch to AMOLED black.
+
 ## Device requirements
 
 - Scan and Latin-script OCR use Google Play services. Initial component downloads may be needed. Voice output uses the Android speech engine.
 - Experimental summaries and questions use Gemini Nano on supported devices with an available model. They use up to 5,000 characters from the current page or preview. Check answers against the source.
-- **Saved → Private copies** uses Android Keystore and strong biometrics on Android 11 and newer. This stores an encrypted copy of up to 12 MB. The original is unchanged. The restore action exports an unencrypted file to a location you choose. Keep the original and remember the extension. Removing the app or changing biometric enrollment can invalidate access.
+- **Saved → Private copies** supports up to 12 MiB per file and requires Android Keystore. Legacy biometric import requires Android 11 or newer.
 - Tabs reopen documents from their URI. New windows and split screen depend on the device. Cloud files use Android document providers. File thumbnails depend on the provider.
 - Office printing uses the WebView print layout. Word exposes all rendered pages for printing. Pagination and fonts can differ from the original. Archive and OpenDocument previews are limited. Advanced Excel formats and original PowerPoint animations may be missing.
 
@@ -89,6 +107,6 @@ python tests/grid.py
 python tests/office.py
 ```
 
-Before distribution, test an upgrade on Android with existing saved documents, rapid page turns, rotation, temporary provider permissions and low memory. Check voice output, biometric restore, scanner and optional AI on supported hardware.
+Before distribution, test an upgrade on Android with existing saved documents, rapid page turns, rotation, temporary provider permissions and low memory. Check voice output, password recovery, legacy biometric import, scanner and optional AI on supported hardware.
 
 Version 1.0 introduced cut, fade, push and wipe slide transitions, automatic control hiding during playback, text size and night reading options for text and EPUB, and recovery when the PDF web renderer fails. Transitions respect reduced motion when exposed by the browser.
