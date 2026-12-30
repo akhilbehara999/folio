@@ -1,0 +1,455 @@
+package dev.folio.reader;
+
+import android.util.Xml;
+
+import org.xmlpull.v1.XmlPullParser;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+final class FilePreview {
+    private static final int MAX_PART = 4 * 1024 * 1024;
+    private static final int MAX_TABLE_ROWS = 500;
+    private static final int MAX_TABLE_COLUMNS = 50;
+    private static final int MAX_SECTIONS = 100;
+    private static final int MAX_PREVIEW_CHARACTERS = 8 * 1024 * 1024;
+
+    enum Format {
+        PDF("PDF", 0xFFFBE8E5, 0xFF9F3D32),
+        WORD("Word", 0xFFE5EDFE, 0xFF3159A6),
+        SHEET("Sheets", 0xFFE1F2E8, 0xFF256847),
+        SLIDES("Slides", 0xFFFCEBD8, 0xFFA24E22),
+        IMAGE("Images", 0xFFF0E6FC, 0xFF774898),
+        BOOK("EPUB", 0xFFF6E8EF, 0xFF8E4568),
+        TEXT("Text", 0xFFE6ECEE, 0xFF41636C),
+        UNKNOWN("File", 0xFFECEAF0, 0xFF5C5667);
+
+        final String label;
+        final int background;
+        final int ink;
+
+        Format(String label, int background, int ink) {
+            this.label = label;
+            this.background = background;
+            this.ink = ink;
+        }
+    }
+
+    record Page(String title, String html) {}
+
+    static Format format(String name, String mime) {
+        int dot = name.lastIndexOf('.');
+        String extension = dot >= 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+        Format byName = switch (extension) {
+            case "pdf" -> Format.PDF;
+            case "docx" -> Format.WORD;
+            case "xlsx", "csv", "tsv" -> Format.SHEET;
+            case "pptx" -> Format.SLIDES;
+            case "epub" -> Format.BOOK;
+            case "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif", "avif", "ico" -> Format.IMAGE;
+            case "txt", "md", "json", "xml", "yaml", "yml", "log", "ini", "html", "htm", "rtf" -> Format.TEXT;
+            default -> Format.UNKNOWN;
+        };
+        if (byName != Format.UNKNOWN || mime == null) return byName;
+        return switch (mime.toLowerCase(Locale.ROOT)) {
+            case "application/pdf" -> Format.PDF;
+            case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> Format.WORD;
+            case "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv", "text/tab-separated-values" -> Format.SHEET;
+            case "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> Format.SLIDES;
+            case "application/epub+zip" -> Format.BOOK;
+            case "application/json", "application/xml" -> Format.TEXT;
+            default -> mime.startsWith("image/") ? Format.IMAGE
+                    : mime.startsWith("text/") ? Format.TEXT : Format.UNKNOWN;
+        };
+    }
+
+    static boolean delimited(String name, String mime) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".csv") || lower.endsWith(".tsv")
+                || "text/csv".equals(mime) || "text/tab-separated-values".equals(mime);
+    }
+
+    static Page text(InputStream input) throws IOException {
+        return new Page("Text", "<pre>" + escape(decode(read(input))) + "</pre>");
+    }
+
+    static Page delimited(InputStream input, String name, String mime) throws IOException {
+        char separator = name.toLowerCase(Locale.ROOT).endsWith(".tsv") || "text/tab-separated-values".equals(mime)
+                ? '\t' : ',';
+        String source = decode(read(input));
+        List<List<String>> rows = new ArrayList<>();
+        List<String> row = new ArrayList<>();
+        StringBuilder field = new StringBuilder();
+        boolean quoted = false;
+        boolean pendingField = false;
+        boolean truncated = false;
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (c == '"' && (quoted || !pendingField)) {
+                pendingField = true;
+                if (quoted && i + 1 < source.length() && source.charAt(i + 1) == '"') {
+                    field.append('"');
+                    i++;
+                } else {
+                    quoted = !quoted;
+                }
+            } else if (!quoted && (c == separator || c == '\n' || c == '\r')) {
+                if (row.size() < MAX_TABLE_COLUMNS) row.add(field.toString());
+                else truncated = true;
+                field.setLength(0);
+                pendingField = false;
+                if (c == separator) continue;
+                if (c == '\r' && i + 1 < source.length() && source.charAt(i + 1) == '\n') i++;
+                rows.add(row);
+                row = new ArrayList<>();
+                if (rows.size() == MAX_TABLE_ROWS) {
+                    truncated |= i + 1 < source.length();
+                    return new Page("Table", table(rows, truncated));
+                }
+            } else {
+                field.append(c);
+                pendingField = true;
+            }
+        }
+        if (pendingField || !row.isEmpty()) {
+            if (row.size() < MAX_TABLE_COLUMNS) row.add(field.toString());
+            else truncated = true;
+            rows.add(row);
+        }
+        return new Page("Table", table(rows, truncated));
+    }
+
+    static List<Page> officeOrBook(ZipFile zip, Format format) throws Exception {
+        List<Page> pages = switch (format) {
+            case WORD -> Collections.singletonList(new Page("Document", paragraphs(parser(zip, "word/document.xml"), false)));
+            case SHEET -> workbook(zip);
+            case SLIDES -> presentation(zip);
+            case BOOK -> ebook(zip);
+            default -> throw new IOException("This file format is unavailable.");
+        };
+        if (pages.isEmpty()) throw new IOException("The file contains no readable pages.");
+        return pages;
+    }
+
+    private static String paragraphs(XmlPullParser xml, boolean slide) throws Exception {
+        StringBuilder body = new StringBuilder();
+        StringBuilder paragraph = new StringBuilder();
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event == XmlPullParser.START_TAG) {
+                switch (xml.getName()) {
+                    case "t" -> paragraph.append(xml.nextText());
+                    case "tab" -> paragraph.append("    ");
+                    case "br", "cr" -> paragraph.append('\n');
+                    default -> { }
+                }
+            } else if (event == XmlPullParser.END_TAG && "p".equals(xml.getName())) {
+                String text = paragraph.toString();
+                if (!text.trim().isEmpty()) {
+                    String tag = slide && body.length() == 0 ? "h1" : "p";
+                    body.append("<").append(tag).append(">").append(escape(text))
+                            .append("</").append(tag).append(">");
+                }
+                paragraph.setLength(0);
+            }
+        }
+        return body.length() == 0 ? "<p>No text on this page.</p>" : body.toString();
+    }
+
+    private static List<Page> workbook(ZipFile zip) throws Exception {
+        Map<String, String> links = relationships(zip, "xl/_rels/workbook.xml.rels", "xl/workbook.xml");
+        List<String> shared = new ArrayList<>();
+        if (zip.getEntry("xl/sharedStrings.xml") != null) {
+            XmlPullParser xml = parser(zip, "xl/sharedStrings.xml");
+            StringBuilder item = new StringBuilder();
+            for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+                if (event == XmlPullParser.START_TAG && "t".equals(xml.getName())) item.append(xml.nextText());
+                if (event == XmlPullParser.END_TAG && "si".equals(xml.getName())) {
+                    shared.add(item.toString());
+                    item.setLength(0);
+                }
+            }
+        }
+        XmlPullParser xml = parser(zip, "xl/workbook.xml");
+        List<Page> pages = new ArrayList<>();
+        int total = 0;
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event != XmlPullParser.START_TAG || !"sheet".equals(xml.getName())) continue;
+            String name = attribute(xml, "name");
+            String path = links.get(attribute(xml, "id"));
+            if (path == null || zip.getEntry(path) == null) continue;
+            String html = sheet(parser(zip, path), shared);
+            if (pages.size() >= MAX_SECTIONS - 1 || total + html.length() > MAX_PREVIEW_CHARACTERS) {
+                addLimitPage(pages);
+                break;
+            }
+            pages.add(new Page(name == null ? "Sheet " + (pages.size() + 1) : name, html));
+            total += html.length();
+        }
+        return pages;
+    }
+
+    private static String sheet(XmlPullParser xml, List<String> shared) throws Exception {
+        List<List<String>> rows = new ArrayList<>();
+        List<String> row = new ArrayList<>();
+        StringBuilder value = new StringBuilder();
+        String type = "";
+        int column = 0;
+        boolean truncated = false;
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event == XmlPullParser.START_TAG) {
+                switch (xml.getName()) {
+                    case "c" -> {
+                        column = column(attribute(xml, "r"), row.size());
+                        type = attribute(xml, "t");
+                        value.setLength(0);
+                    }
+                    case "v", "t" -> value.append(xml.nextText());
+                    default -> { }
+                }
+            } else if (event == XmlPullParser.END_TAG) {
+                if ("c".equals(xml.getName())) {
+                    if (column < MAX_TABLE_COLUMNS) {
+                        while (row.size() <= column) row.add("");
+                        row.set(column, cell(value.toString(), type, shared));
+                    } else {
+                        truncated = true;
+                    }
+                } else if ("row".equals(xml.getName())) {
+                    if (rows.size() == MAX_TABLE_ROWS) {
+                        truncated = true;
+                        break;
+                    }
+                    rows.add(row);
+                    row = new ArrayList<>();
+                }
+            }
+        }
+        return table(rows, truncated);
+    }
+
+    private static int column(String reference, int fallback) {
+        if (reference == null) return fallback;
+        int value = 0;
+        for (int i = 0; i < reference.length(); i++) {
+            char letter = reference.charAt(i);
+            if (letter < 'A' || letter > 'Z') break;
+            value = value * 26 + letter - 'A' + 1;
+            if (value > MAX_TABLE_COLUMNS) return MAX_TABLE_COLUMNS;
+        }
+        return value == 0 ? fallback : value - 1;
+    }
+
+    private static String cell(String value, String type, List<String> shared) {
+        if ("s".equals(type)) {
+            try {
+                int index = Integer.parseInt(value);
+                if (index >= 0 && index < shared.size()) return shared.get(index);
+            } catch (NumberFormatException ignored) {
+                return value;
+            }
+        }
+        if ("b".equals(type)) return "1".equals(value) ? "TRUE" : "FALSE";
+        return value;
+    }
+
+    private static List<Page> presentation(ZipFile zip) throws Exception {
+        Map<String, String> links = relationships(zip, "ppt/_rels/presentation.xml.rels", "ppt/presentation.xml");
+        XmlPullParser xml = parser(zip, "ppt/presentation.xml");
+        List<Page> pages = new ArrayList<>();
+        int total = 0;
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event != XmlPullParser.START_TAG || !"sldId".equals(xml.getName())) continue;
+            String id = xml.getAttributeValue("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id");
+            if (id == null) id = xml.getAttributeValue("http://purl.oclc.org/ooxml/officeDocument/relationships", "id");
+            String path = links.get(id);
+            if (path == null) continue;
+            String html = paragraphs(parser(zip, path), true);
+            if (pages.size() >= MAX_SECTIONS - 1 || total + html.length() > MAX_PREVIEW_CHARACTERS) {
+                addLimitPage(pages);
+                break;
+            }
+            pages.add(new Page("Slide " + (pages.size() + 1), html));
+            total += html.length();
+        }
+        return pages;
+    }
+
+    private static List<Page> ebook(ZipFile zip) throws Exception {
+        XmlPullParser container = parser(zip, "META-INF/container.xml");
+        String packagePath = null;
+        for (int event = container.getEventType(); event != XmlPullParser.END_DOCUMENT; event = container.next()) {
+            if (event == XmlPullParser.START_TAG && "rootfile".equals(container.getName())) {
+                packagePath = attribute(container, "full-path");
+                break;
+            }
+        }
+        if (packagePath == null) throw new IOException("The EPUB reading order is missing.");
+        XmlPullParser xml = parser(zip, packagePath);
+        Map<String, String> manifest = new HashMap<>();
+        List<Page> pages = new ArrayList<>();
+        int total = 0;
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event != XmlPullParser.START_TAG) continue;
+            if ("item".equals(xml.getName())) {
+                manifest.put(attribute(xml, "id"), resolve(packagePath, attribute(xml, "href")));
+            } else if ("itemref".equals(xml.getName())) {
+                String path = manifest.get(attribute(xml, "idref"));
+                if (path == null || zip.getEntry(path) == null) continue;
+                String html = chapter(parser(zip, path));
+                if (pages.size() >= MAX_SECTIONS - 1 || total + html.length() > MAX_PREVIEW_CHARACTERS) {
+                    addLimitPage(pages);
+                    break;
+                }
+                pages.add(new Page("Chapter " + (pages.size() + 1), html));
+                total += html.length();
+            }
+        }
+        return pages;
+    }
+
+    private static String chapter(XmlPullParser xml) throws Exception {
+        StringBuilder body = new StringBuilder();
+        boolean reading = false;
+        int skipped = 0;
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event == XmlPullParser.START_TAG) {
+                String tag = xml.getName();
+                if ("body".equals(tag)) reading = true;
+                if (!reading) continue;
+                if (skipped > 0 || "script".equals(tag) || "style".equals(tag) || "svg".equals(tag)) {
+                    skipped++;
+                } else if ("br".equals(tag) || "hr".equals(tag)) {
+                    body.append("<").append(tag).append(">");
+                } else if (bookTag(tag)) {
+                    body.append("<").append(tag).append(">");
+                } else if ("img".equals(tag) && attribute(xml, "alt") != null) {
+                    body.append(escape(attribute(xml, "alt")));
+                }
+            } else if (event == XmlPullParser.END_TAG && reading) {
+                if (skipped > 0) skipped--;
+                else if ("body".equals(xml.getName())) break;
+                else if (bookTag(xml.getName())) body.append("</").append(xml.getName()).append(">");
+            } else if (event == XmlPullParser.TEXT && reading && skipped == 0) {
+                body.append(escape(xml.getText()));
+            }
+        }
+        return body.toString().trim().isEmpty() ? "<p>No readable text in this section.</p>" : body.toString();
+    }
+
+    private static boolean bookTag(String tag) {
+        return switch (tag) {
+            case "h1", "h2", "h3", "h4", "p", "div", "section", "blockquote", "em", "strong", "i", "b",
+                    "ul", "ol", "li", "table", "thead", "tbody", "tr", "th", "td", "pre", "code", "sub", "sup" -> true;
+            default -> false;
+        };
+    }
+
+    private static Map<String, String> relationships(ZipFile zip, String path, String owner) throws Exception {
+        Map<String, String> links = new HashMap<>();
+        XmlPullParser xml = parser(zip, path);
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event == XmlPullParser.START_TAG && "Relationship".equals(xml.getName())
+                    && !"External".equalsIgnoreCase(attribute(xml, "TargetMode"))) {
+                links.put(attribute(xml, "Id"), resolve(owner, attribute(xml, "Target")));
+            }
+        }
+        return links;
+    }
+
+    private static String resolve(String owner, String link) {
+        if (link == null) return null;
+        try {
+            URI root = URI.create("/").resolve(new URI(null, null, owner, null));
+            URI resolved = root.resolve(link.replace(" ", "%20")).normalize();
+            String path = resolved.getPath();
+            if (resolved.isAbsolute() || resolved.getAuthority() != null || path == null
+                    || !path.startsWith("/") || path.startsWith("/../")) return null;
+            return path.substring(1);
+        } catch (Exception invalidPath) {
+            return null;
+        }
+    }
+
+    private static XmlPullParser parser(ZipFile zip, String path) throws Exception {
+        ZipEntry entry = zip.getEntry(path);
+        if (entry == null || entry.isDirectory()) throw new IOException("The file is missing a required section.");
+        try (InputStream input = zip.getInputStream(entry)) {
+            XmlPullParser xml = Xml.newPullParser();
+            xml.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false);
+            xml.setInput(new ByteArrayInputStream(read(input)), null);
+            return xml;
+        }
+    }
+
+    private static String attribute(XmlPullParser xml, String name) {
+        for (int i = 0; i < xml.getAttributeCount(); i++) {
+            if (name.equals(xml.getAttributeName(i))) return xml.getAttributeValue(i);
+        }
+        return null;
+    }
+
+    private static void addLimitPage(List<Page> pages) {
+        pages.add(new Page("Preview limit", "<p>The remaining sections exceed the preview limit.</p>"));
+    }
+
+    private static String table(List<List<String>> rows, boolean truncated) {
+        if (rows.isEmpty()) return "<p>No cells to display.</p>";
+        StringBuilder html = new StringBuilder("<table><tbody>");
+        boolean sizeLimited = false;
+        for (List<String> row : rows) {
+            html.append("<tr>");
+            for (String cell : row) {
+                html.append("<td>").append(escape(cell)).append("</td>");
+                if (html.length() >= MAX_PREVIEW_CHARACTERS / 2) {
+                    sizeLimited = true;
+                    break;
+                }
+            }
+            html.append("</tr>");
+            if (sizeLimited) break;
+        }
+        html.append("</tbody></table>");
+        if (sizeLimited) html.append("<p>The remaining cells exceed the preview size limit.</p>");
+        else if (truncated) html.append("<p>The table preview is limited to 500 rows and 50 columns.</p>");
+        return html.toString();
+    }
+
+    private static byte[] read(InputStream input) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int count; (count = input.read(buffer)) != -1; ) {
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Preview canceled.");
+            if (output.size() + count > MAX_PART) throw new IOException("This file has a section larger than the preview limit.");
+            output.write(buffer, 0, count);
+        }
+        return output.toByteArray();
+    }
+
+    private static String decode(byte[] data) {
+        if (data.length >= 2) {
+            int bom = (data[0] & 255) << 8 | (data[1] & 255);
+            if (bom == 0xFEFF || bom == 0xFFFE) return new String(data, StandardCharsets.UTF_16);
+        }
+        String value = new String(data, StandardCharsets.UTF_8);
+        return value.startsWith("\uFEFF") ? value.substring(1) : value;
+    }
+
+    private static String escape(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    private FilePreview() {}
+}
