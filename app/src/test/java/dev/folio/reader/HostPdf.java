@@ -42,7 +42,7 @@ public class HostPdf {
             try {
                 var renderer=new org.apache.pdfbox.rendering.PDFRenderer(document);
                 Object image=renderer.getClass().getMethod("renderImage",int.class,float.class)
-                    .invoke(renderer,index,(float)bitmap.getWidth()/getWidth());
+                    .invoke(renderer,index,Math.max((bitmap.getWidth()+1f)/getWidth(),(bitmap.getHeight()+1f)/getHeight()));
                 int width=bitmap.getWidth(),height=bitmap.getHeight();
                 int[] pixels=(int[])image.getClass().getMethod("getRGB",int.class,int.class,int.class,int.class,
                         int[].class,int.class,int.class).invoke(image,0,0,width,height,null,0,width);

@@ -28,6 +28,9 @@ public class ReaderTest {
             View root=main.getWindow().getDecorView();
             for(String item:new String[]{"folio","Browse files","PDF","Word","Slides","Sheets","EPUB","Images","Text"})
                 assertNotNull(item,find(root,item));
+            find(root,"Files").performClick();
+            for(String title:new String[]{"Image resizer","File compressor","Image converter"})assertNotNull(find(root,title));
+            for(String title:new String[]{"Browse device and cloud","Private copies","Recent files"})assertNull(find(root,title));
             find(root,"Saved").performClick();
             assertNotNull(find(root,"Add favorites from the file menu."));
             main.onBackPressed();

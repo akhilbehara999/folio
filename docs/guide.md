@@ -37,11 +37,31 @@ The three-dot reader menu contains six or seven actions depending on whether per
 
 The home screen includes recent file sizes when available and progress for unfinished documents. Word reading layout includes a heading index with page text as fallback. PowerPoint presentation controls include a slide filmstrip. Sheets support copying cell ranges using A1 notation.
 
+## File tools
+
+The **Files** tab creates new copies on your device. Use **Home → Browse files** to read an existing document, and **Saved → Private copies** for biometric storage.
+
+| Tool | Inputs | Output |
+| --- | --- | --- |
+| Image resizer | Still JPG, JPEG, PNG and WebP | Same format with custom dimensions, aspect lock or 25%, 50%, 75% and 100% presets |
+| Image converter | Still JPG, JPEG, PNG and WebP | JPG, JPEG, PNG or a single-page PDF |
+| Image converter | Unlocked PDF | One page as JPG, JPEG or PNG, or a folder of numbered images |
+| File compressor | Still JPG, JPEG, PNG and WebP | Smaller image with adjustable quality and a limit on the long edge |
+| File compressor | Unlocked PDF | Image-based PDF retaining page count and physical page dimensions |
+| File compressor | DOCX, PPTX, XLSX, ODT, ODP, ODS, EPUB and CBZ | Same file format with optimized document data and embedded pictures |
+| File compressor | UTF-8 JSON | Compact JSON preserving string contents and numeric tokens |
+
+**Save a copy** opens the system save dialog. For all PDF pages, select a writable folder. Compression only offers a result if it is smaller than the input. No extra archive is created. JPEG and JPG are equivalent. JPEG and image-to-PDF use white behind transparent pixels. Re-encoding can discard image metadata, reduce detail or change colors.
+
+PDF compression flattens text, forms, links and signatures. Keep the original for editing, accessibility and verification. Use the highest quality that gives a useful reduction. Text-heavy PDFs and already compressed images may have no smaller result.
+
+Inputs are limited to 160 MiB. Image outputs support up to 16 megapixels, subject to available memory. PDF-to-image exports use up to 200 dpi, 10 megapixels and a 6,000 px long edge per page. PDF compression accepts up to 1,500 pages. Document optimization accepts up to 10,000 entries and 400 MiB of expanded data.
+
 ## Device requirements
 
 - Scan and Latin-script OCR use Google Play services. Initial component downloads may be needed. Voice output uses the Android speech engine.
 - Experimental summaries and questions use Gemini Nano on supported devices with an available model. They use up to 5,000 characters from the current page or preview. Check answers against the source.
-- **Files → Private copies** uses Android Keystore and strong biometrics on Android 11 and newer. This stores an encrypted copy of up to 12 MB. The original is unchanged. The restore action exports an unencrypted file to a location you choose. Keep the original and remember the extension. Removing the app or changing biometric enrollment can invalidate access.
+- **Saved → Private copies** uses Android Keystore and strong biometrics on Android 11 and newer. This stores an encrypted copy of up to 12 MB. The original is unchanged. The restore action exports an unencrypted file to a location you choose. Keep the original and remember the extension. Removing the app or changing biometric enrollment can invalidate access.
 - Tabs reopen documents from their URI. New windows and split screen depend on the device. Cloud files use Android document providers. File thumbnails depend on the provider.
 - Office printing uses the WebView print layout. Word exposes all rendered pages for printing. Pagination and fonts can differ from the original. Archive and OpenDocument previews are limited. Advanced Excel formats and original PowerPoint animations may be missing.
 

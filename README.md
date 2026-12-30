@@ -9,21 +9,33 @@
   Open PDFs, present slides and explore spreadsheets on your phone.
 </p>
 <p align="center">
-  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.0.1/folio-1.0.1.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.0.1">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.1.0/folio-1.1.0.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.1.0">Release notes</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">Reader guide</a>
 </p>
 
-## Install 1.0.1
+## Install 1.1.0
 
 | Your device | Download |
 | --- | --- |
-| First install or upgrading from the 1.0 release APK | [folio-1.0.1.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.0.1/folio-1.0.1.apk?raw=true) |
-| Already using the 0.6 test build or 1.0 update APK | [folio-1.0.1-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.0.1/folio-1.0.1-update.apk?raw=true) |
+| First install or upgrading from a release APK | [folio-1.1.0.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.1.0/folio-1.1.0.apk?raw=true) |
+| Already using the 0.6 test build or an update APK | [folio-1.1.0-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.1.0/folio-1.1.0-update.apk?raw=true) |
 
 Open the downloaded file and choose **Install** or **Update**. Both APKs have the same features. The update APK uses the earlier test certificate for compatibility.
 
 > If Android reports a signature conflict, try the other APK. Uninstalling can permanently erase encrypted private copies. Export them first.
+
+## New in 1.1.0
+
+Open **Files** for three tools that work on your device. Preview the result and save a separate copy. Find encrypted copies under **Saved → Private copies**.
+
+| Tool | What you can do |
+| --- | --- |
+| **Image resizer** | Enter pixel dimensions, lock the aspect ratio or choose a percentage. |
+| **File compressor** | Reduce images, PDFs and supported documents in their original formats. Compare sizes before saving. |
+| **Image converter** | Convert between JPG, JPEG, PNG and PDF. Export one PDF page or a folder of numbered images. |
+
+PDF compression turns pages into images, so the copy loses searchable text, links and forms. Some files are already too compact to shrink further. Check the [supported formats and limits](docs/guide.md#file-tools) before processing important files.
 
 ## Start reading
 

@@ -336,13 +336,22 @@ public final class MainActivity extends Activity {
         }
         space(content, 17);
         }
-        content.addView(label(tab == 2 ? "Saved" : tab == 1 ? "Files" : "Recent files", 18, INK, true));
+        content.addView(label(tab == 2 ? "Saved" : tab == 1 ? "File tools" : "Recent files", 18, INK, true));
         space(content, 13);
         List<Recent> recent = history();
         if (tab == 2) recent.removeIf(f -> !saved(f.uri()));
         if (tab == 1) {
-            content.addView(button("Browse device and cloud", () -> pickFile(Format.UNKNOWN)), new LinearLayout.LayoutParams(-1,dp(52)));
-            if(Build.VERSION.SDK_INT>=30)content.addView(tool("Private copies",vault::show),new LinearLayout.LayoutParams(-1,dp(48)));
+            toolCard(content, FileTools.RESIZE, Kind.RESIZE, 0x498eff,
+                    "Set pixel dimensions or scale by percentage");
+            toolCard(content, FileTools.COMPRESS, Kind.COMPRESS, 0x24c9a1,
+                    "Reduce image, PDF and document size");
+            toolCard(content, FileTools.CONVERT, Kind.CONVERT, 0xb18bff,
+                    "Switch between JPG, PNG and PDF");
+            space(content, 8);
+            content.addView(label("Processed on this device. Your originals stay unchanged.",13,MUTED,false));
+        }
+        if (tab == 2 && Build.VERSION.SDK_INT >= 30) {
+            content.addView(tool("Private copies",vault::show),new LinearLayout.LayoutParams(-1,dp(48)));
             space(content,14);
         }
         LinearLayout nav = row();
@@ -358,16 +367,36 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams navSize=centered(Math.min(width-dp(40),dp(460)), -2);
         navSize.setMargins(0,dp(6),0,dp(12));
         root.addView(nav,navSize);
-        if (recent.isEmpty()) {
+        if (tab != 1 && recent.isEmpty()) {
             TextView empty = label(tab==2 ? "Add favorites from the file menu." : "Files you open will appear here.", 14, MUTED, false);
             empty.setPadding(dp(16), dp(22), dp(16), dp(22));
             empty.setBackground(shape(light ? WHITE : 0xFF161C28, 18, LINE));
             content.addView(empty, new LinearLayout.LayoutParams(-1, -2));
-        } else addRecents(content, recent);
+        } else if (tab != 1) addRecents(content, recent);
         for (int i = 0; i < content.getChildCount(); i++) {
             View child = content.getChildAt(i);
             if (child instanceof LinearLayout || child instanceof TextView) enter(child, Math.min(180, i * 12));
         }
+    }
+
+    private void toolCard(LinearLayout content, String name, Kind kind, int color, String summary) {
+        LinearLayout card = row();
+        card.setPadding(dp(15), dp(20), dp(12), dp(20));
+        ImageView badge = icon(kind, 25);
+        badge.setImageDrawable(new FolioIcon(kind, 0xff000000 | color, dp(25)));
+        badge.setBackground(shape(0x21000000 | color, 16, 0));
+        card.addView(badge, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout text = column();
+        text.setPadding(dp(14), 0, dp(6), 0);
+        text.addView(label(name, 17, INK, true));
+        space(text, 5);
+        text.addView(label(summary, 13, MUTED, false));
+        card.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(icon(Kind.NEXT,18), new LinearLayout.LayoutParams(dp(22), dp(24)));
+        glassAction(card, 23, false, () -> startActivity(new Intent(this, FileToolActivity.class)
+                .putExtra("tool", name).putExtra("light", light).putExtra("surface", SURFACE)));
+        content.addView(card);
+        space(content, 13);
     }
 
     private void enter(View view, int delay) {
