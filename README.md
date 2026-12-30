@@ -9,7 +9,7 @@
   Open PDFs, present slides and explore spreadsheets on your phone.
 </p>
 <p align="center">
-  <a href="https://github.com/akhilbehara999/folio/releases/download/v1.0.1/folio-1.0.1.apk"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.0.1/folio-1.0.1.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
   <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.0.1">Release notes</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">Reader guide</a>
 </p>
@@ -18,8 +18,8 @@
 
 | Your device | Download |
 | --- | --- |
-| First install or upgrading from the 1.0 release APK | [folio-1.0.1.apk](https://github.com/akhilbehara999/folio/releases/download/v1.0.1/folio-1.0.1.apk) |
-| Already using the 0.6 test build or 1.0 update APK | [folio-1.0.1-update.apk](https://github.com/akhilbehara999/folio/releases/download/v1.0.1/folio-1.0.1-update.apk) |
+| First install or upgrading from the 1.0 release APK | [folio-1.0.1.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.0.1/folio-1.0.1.apk?raw=true) |
+| Already using the 0.6 test build or 1.0 update APK | [folio-1.0.1-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.0.1/folio-1.0.1-update.apk?raw=true) |
 
 Open the downloaded file and choose **Install** or **Update**. Both APKs have the same features. The update APK uses the earlier test certificate for compatibility.
 
