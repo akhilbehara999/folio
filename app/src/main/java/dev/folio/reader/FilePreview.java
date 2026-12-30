@@ -418,10 +418,48 @@ final class FilePreview {
         }
     }
 
-    static String notePath(ZipFile zip,String rel,int number)throws Exception {
-        for(String path:relationships(zip,rel,"ppt/slides/slide"+number+".xml").values())
-            if(path.startsWith("ppt/notesSlides/"))return path;
+    static List<String> slidePaths(ZipFile zip) throws Exception {
+        String owner="ppt/presentation.xml";
+        Map<String,String> rels=relationships(zip,"ppt/_rels/presentation.xml.rels",owner);
+        XmlPullParser xml=parser(zip,owner);
+        List<String> order=new ArrayList<>();
+        while(xml.next()!=XmlPullParser.END_DOCUMENT){
+            if(xml.getEventType()!=XmlPullParser.START_TAG || !"sldId".equals(xml.getName()))continue;
+            for(int i=0;i<xml.getAttributeCount();i++){
+                String path=rels.get(xml.getAttributeValue(i));
+                if(path!=null && path.startsWith("ppt/slides/")){
+                    order.add(path); break;
+                }
+            }
+        }
+        return order;
+    }
+
+    static String notePath(ZipFile zip,int index)throws Exception {
+        String slide=slidePaths(zip).get(index);
+        String rel="ppt/slides/_rels/"+slide.substring(slide.lastIndexOf('/')+1)+".rels";
+        for(String path:relationships(zip,rel,slide).values())
+            if(path!=null && path.startsWith("ppt/notesSlides/"))return path;
         return null;
+    }
+
+    static String transition(ZipFile zip,String path)throws Exception {
+        XmlPullParser xml=parser(zip,path);
+        boolean transition=false;
+        while(xml.next()!=XmlPullParser.END_DOCUMENT){
+            if(xml.getEventType()!=XmlPullParser.START_TAG)continue;
+            if(transition){
+                String effect=xml.getName();
+                if("fade".equals(effect)||"cut".equals(effect))return effect;
+                if("wipe".equals(effect)||"push".equals(effect)){
+                    String dir=attribute(xml,"dir");
+                    return effect+"-"+(dir!=null&&dir.matches("[lrud]")?dir:"l");
+                }
+                break;
+            }
+            transition="transition".equals(xml.getName());
+        }
+        return "";
     }
 
     static XmlPullParser parser(ZipFile zip, String path) throws Exception {

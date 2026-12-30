@@ -56,6 +56,14 @@ final class OfficeViewer {
         ReaderWebView view = new ReaderWebView(context, true, swipe, zoom);
         view.setBackgroundColor(0xFF080B11);
         view.setWebViewClient(new WebViewClient() {
+            private java.util.List<String> order;
+            private synchronized String effect(int index){
+                try(ZipFile zip=new ZipFile(file)){
+                    if(order==null)order=FilePreview.slidePaths(zip);
+                    return FilePreview.transition(zip,order.get(index));
+                }catch(Exception ignored){return "";}
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
                 return true;
             }
@@ -69,6 +77,11 @@ final class OfficeViewer {
                 String path = uri.getPath();
                 if (path == null) return missing();
                 try {
+                    if (slides && path.matches("/office/transition/[0-9]{1,6}")) {
+                        String name=effect(Integer.parseInt(uri.getLastPathSegment()));
+                        return response("text/plain","UTF-8",new ByteArrayInputStream(
+                                name.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    }
                     if ("/office/document".equals(path)) {
                         return response("application/octet-stream", null, new FileInputStream(file));
                     }
@@ -107,7 +120,7 @@ final class OfficeViewer {
                     loadError.run();
                     return;
                 }
-                if (!title.startsWith("folio:")) return;
+                if (title==null || !title.startsWith("folio:")) return;
                 String[] fields = title.split(":");
                 if (fields.length != 3) return;
                 try {

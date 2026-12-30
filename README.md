@@ -21,7 +21,7 @@ PDFs scroll up and down. The PDF arrows move vertically. Tap the page counter to
 
 Pinch with two fingers to zoom. Swipe left or right at fit size to move between slides, pages, or sections. When zoomed in, drag to pan and use the arrows to change pages.
 
-Use the three-dot menu to rotate the reader, share the original file, or see its information. Paged documents also offer a page jump and fit-to-width controls. Spreadsheet tabs switch sheets. In a presentation, press **Play slideshow** to advance slides at a configurable interval. Rotate the screen for landscape playback, and pause or step through slides from the floating controls.
+Use the three-dot menu to rotate the reader, share the original file, or see its information. Use the nearby tools button for additional document controls. Spreadsheet tabs switch sheets. In a presentation, press **Play slideshow** to advance slides at a configurable interval. Rotate the screen for landscape playback, and pause or step through slides from the floating controls.
 
 Word honors page breaks stored by the document editor. Long sections without stored page breaks scroll vertically. Office layout can vary with font availability and advanced features. EPUB uses a text-focused preview. Legacy Office files and encrypted files are unsupported. DOCX and PPTX previews accept files up to 40 MB, with separate limits on expanded content. Spreadsheet previews support up to 10,000 rows, 256 columns and about 200,000 cells per sheet, subject to XML and preview size limits. Excel formulas use their stored results when available. Uncached expressions can appear as formula text. Folio handles simple leading-zero formats and preserves masks stored as text.
 
@@ -31,7 +31,7 @@ The interface uses Manrope under the SIL Open Font License. See [the bundled lic
 
 Folio reads files through Android's document picker and displays them on the device. It requires no account or internet permission.
 
-## Folio 0.6
+## Folio 1.0
 
 The three-dot reader menu contains six or seven actions depending on whether persistent access is available. The four-square icon groups specialist controls by file type. Use **PDF tools → Simple PDF viewer** for a native vertical list without web rendering. The same fallback starts automatically if the interactive reader fails. The simple viewer omits markup, night mode and pinch zoom. Reopen the document to return to interactive mode.
 
@@ -50,7 +50,25 @@ The home screen includes recent file sizes when available and progress for unfin
 Open this folder in Android Studio with Android SDK Platform 35 and JDK 17 or newer. You can also build and lint from a terminal.
 
 ```sh
-./gradlew assembleDebug lintDebug
+./gradlew testDebugUnitTest assembleRelease bundleRelease lintRelease
 ```
 
-The installable debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+Release outputs require signing. Use the same certificate for each update to an installed app. The 1.0 update for existing 0.6 testers uses the original test certificate. The separate 1.0 release APK and bundle use a new private key. Do not uninstall to switch certificates without first exporting private copies.
+
+For development, run `./gradlew assembleDebug`. Find the APK at `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Verification
+
+Robolectric runs Android 15 framework tests with synthetic documents. For the PDF tests, PDFBox replaces Android's native page renderer on the host. The tests cover opening files through a provider, local resource responses, PDF fallback, menu size, library navigation, gestures and stored spreadsheet values.
+
+With Python, PyMuPDF, Playwright and Chromium at /usr/bin/chromium, run these from the project root.
+
+```sh
+python tests/vertical_pdf.py
+python tests/grid.py
+python tests/office.py
+```
+
+Before distribution, test an upgrade on Android with existing saved documents, rapid page turns, rotation, temporary provider permissions and low memory. Check voice output, biometric restore, scanner and optional AI on supported hardware.
+
+Version 1.0 adds cut, fade, push and wipe slide transitions, automatic control hiding during playback, text size and night reading options for text and EPUB, and recovery when the PDF web renderer fails. Transitions respect reduced motion when exposed by the browser.

@@ -8,9 +8,23 @@ function publish(index, count) {
     document.title = `folio:${index}:${count}`;
 }
 
-function animateTurn(element, direction) {
+function animateTurn(element, direction, effect = "") {
     if (!direction || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     element.getAnimations().forEach(animation => animation.cancel());
+    if (effect === 'cut') return;
+    if (effect === 'fade') {
+        element.animate([{opacity:0},{opacity:1}],{duration:320});
+        return;
+    }
+    const [kind,dir] = effect.split('-');
+    if (kind === 'push' || kind === 'wipe') {
+        const edge = {l:'0 0 0 100%',r:'0 100% 0 0',u:'100% 0 0 0',d:'0 0 100% 0'}[dir];
+        const shift = {l:'100% 0',r:'-100% 0',u:'0 100%',d:'0 -100%'}[dir];
+        const frames = kind==='wipe' ? [{clipPath:'inset('+edge+')'},{clipPath:'inset(0)'}]
+            : [{translate:shift},{translate:'0 0'}];
+        element.animate(frames,{duration:300,easing:'ease-out'});
+        return;
+    }
     element.animate([
         { opacity: 0.8, translate: `${24 * direction}px 0` },
         { opacity: 1, translate: '0 0' },
@@ -164,10 +178,13 @@ async function slides(buffer) {
         const ticket = ++request;
         const previous = viewer.currentSlideIndex;
         try {
+            const transition = fetch('./transition/'+index)
+                .then(r=>r.ok?r.text():'').catch(()=>'');
             await viewer.goToSlide(index);
+            const effect = await transition;
             if (ticket === request) {
                 selectSlide(index);
-                animateTurn(deck, Math.sign(index - previous));
+                animateTurn(deck, Math.sign(index - previous),effect);
                 publish(index, viewer.slideCount);
             }
         } catch {

@@ -10,8 +10,18 @@ android {
         applicationId 'dev.folio.reader'
         minSdk 26
         targetSdk 35
-        versionCode 6
-        versionName '0.6'
+        versionCode 10
+        versionName '1.0'
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            if (project.hasProperty('androidJarDir')) {
+                systemProperty 'robolectric.dependency.dir', project.androidJarDir
+                systemProperty 'robolectric.usePreinstrumentedJars', 'false'
+            }
+        }
     }
 
     compileOptions {
@@ -21,6 +31,9 @@ android {
 }
 
 dependencies {
+    testImplementation("org.apache.pdfbox:pdfbox-app:3.0.4") { transitive = false }
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.14.1"
     implementation "com.github.junrar:junrar:7.6.1"
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta1") { exclude group: "com.google.guava" }
     implementation("com.google.guava:guava:33.3.1-android") { transitive = false }

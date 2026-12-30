@@ -1,6 +1,6 @@
 package dev.folio.reader;
 
-import android.annotation.TargetApi;
+import androidx.annotation.RequiresApi;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -23,7 +23,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 /** Local encrypted copies. Each operation requires a fresh strong biometric. */
-@TargetApi(30)
+@RequiresApi(30)
 final class Vault {
     private static final String ALIAS="folio.copies.1";
     private static final int LIMIT=12*1024*1024;

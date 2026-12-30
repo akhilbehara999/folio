@@ -127,7 +127,11 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         if(Build.VERSION.SDK_INT>=30)vault=new Vault(this,worker);
-        getWindow().getDecorView().setSystemUiVisibility(0);
+        applyPalette();
+        if(state!=null){
+            tab=state.getInt("tab",0);
+            scanned=state.getParcelable("scan");
+        }
         slideSeconds = preferences().getInt("slide_interval", 5);
         if (state != null && state.getString("uri") != null) {
             open(Uri.parse(state.getString("uri")), state.getInt("position"), false);
@@ -147,6 +151,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putInt("tab",tab);
+        state.putParcelable("scan",scanned);
         if (currentUri != null) {
             state.putString("uri", currentUri.toString());
             state.putInt("position", position);
@@ -164,7 +170,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStop() {
         started = false;
-        if(speech!=null) speech.stop();
+        rememberScale();
+        stopSpeech();
         stopSlideshow();
         super.onStop();
     }
@@ -192,6 +199,8 @@ public final class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (focused) setFocused(false);
+        else if(drawing && inkTools!=null){annotate("");root.removeView(inkTools);inkTools=null;}
+        else if(stripVisible && web!=null){web.evaluateJavascript("window.toggleStrip?.()",null);stripVisible=false;}
         else if(currentUri==null && tab!=0){tab=0;showHome();}
         else if (currentUri != null) showHome();
         else super.onBackPressed();
@@ -245,6 +254,19 @@ public final class MainActivity extends Activity {
     private Vault vault;
     private boolean light;
     private android.speech.tts.TextToSpeech speech;
+    private int systemBars(){
+        return light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0;
+    }
+
+    private void applyPalette(){
+        int mode = preferences().getInt("theme", 0);
+        light = mode == 1 || (mode == 3 && (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_NO);
+        INK = light ? 0xff172140 : 0xfff4f6fc;
+        MUTED = light ? 0xff586480 : 0xffa2adc1;
+        SURFACE = light ? 0xffeff3fc : mode == 2 ? Color.BLACK : 0xff0c1019;
+        getWindow().getDecorView().setSystemUiVisibility(systemBars());
+    }
+
     private void showHome() {
         discardReader();
         currentUri = null;
@@ -252,12 +274,7 @@ public final class MainActivity extends Activity {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         }
         setIntent(new Intent(this, MainActivity.class));
-        int mode = preferences().getInt("theme", 0);
-        light = mode == 1 || (mode == 3 && (getResources().getConfiguration().uiMode & 48) == 16);
-        INK = light ? 0xff172140 : 0xfff4f6fc;
-        MUTED = light ? 0xff586480 : 0xffa2adc1;
-        SURFACE = light ? 0xffeff3fc : mode == 2 ? Color.BLACK : 0xff0c1019;
-        getWindow().getDecorView().setSystemUiVisibility(light ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR : 0);
+        applyPalette();
         createRoot();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -277,6 +294,8 @@ public final class MainActivity extends Activity {
         logo.animate().scaleX(1).scaleY(1).rotation(0).setDuration(400).setInterpolator(ease).start();
         mast.addView(logo, new LinearLayout.LayoutParams(dp(42), dp(42)));
         TextView brand = label("Folio", 28, INK, true);
+        brand.setSingleLine();
+        brand.setAutoSizeTextTypeUniformWithConfiguration(16,28,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         brand.setPadding(dp(11), 0, 0, 0);
         mast.addView(brand, new LinearLayout.LayoutParams(0,-2,1));
         mast.addView(iconButton(Kind.SCAN,"Scan document",this::scan),new LinearLayout.LayoutParams(dp(48),dp(48)));
@@ -484,6 +503,20 @@ public final class MainActivity extends Activity {
         root.addView(loading, new LinearLayout.LayoutParams(-1, 0, 1));
         ProgressBar progress = new ProgressBar(this);
         progress.setContentDescription("Opening file");
+        LinearLayout placeholder=column();
+        placeholder.setPadding(dp(24),dp(32),dp(24),dp(32));
+        placeholder.setBackground(shape(light?WHITE:0xff182132,20,LINE));
+        for(int i=0;i<10;i++){
+            View line=new View(this);
+            line.setBackground(shape(light?0xffdfe6f2:0xff303c54,6,0));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,dp(i==0?18:9));
+            size.rightMargin=dp(i%4==0?72:i%3==0?35:0);
+            size.bottomMargin=dp(i%4==0?22:12);
+            placeholder.addView(line,size);
+        }
+        placeholder.setAlpha(0);
+        loading.addView(placeholder,new FrameLayout.LayoutParams(Math.min(dp(360),getResources().getDisplayMetrics().widthPixels-dp(48)),-2,Gravity.CENTER));
+        placeholder.animate().alpha(.9f).setStartDelay(170).setDuration(320).start();
         loading.addView(progress, new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER));
         int ticket = ++job;
         operation = worker.submit(() -> {
@@ -707,6 +740,7 @@ public final class MainActivity extends Activity {
 
         positionLabel = label("", 13, INK, true);
         positionLabel.setGravity(Gravity.CENTER);
+        positionLabel.setAutoSizeTextTypeUniformWithConfiguration(9,13,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         positionLabel.setSingleLine(true);
         positionLabel.setEllipsize(TextUtils.TruncateAt.END);
         if (paged) positionLabel.setOnClickListener(view -> showPageDialog());
@@ -738,10 +772,12 @@ public final class MainActivity extends Activity {
         }
         fitButton = button("Fit", this::fitScreen);
         fitButton.setContentDescription("Fit to screen");
+        fitButton.setSingleLine();
+        fitButton.setAutoSizeTextTypeUniformWithConfiguration(11,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
         fitButton.setCompoundDrawablesWithIntrinsicBounds(new FolioIcon(Kind.FIT, WHITE, dp(17)), null, null, null);
         fitButton.setCompoundDrawablePadding(dp(5));
         fitButton.setPadding(dp(12), 0, dp(12), 0);
-        LinearLayout.LayoutParams fitSize = new LinearLayout.LayoutParams(-2, dp(48));
+        LinearLayout.LayoutParams fitSize = new LinearLayout.LayoutParams(dp(74), dp(48));
         fitSize.leftMargin = dp(9);
         dock.addView(fitButton, fitSize);
         if (isSlides()) {
@@ -752,12 +788,25 @@ public final class MainActivity extends Activity {
             dock.addView(intervalButton, intervalSize);
             updateIntervalButton();
         }
-        root.addView(dock, new LinearLayout.LayoutParams(-1, -2));
+        HorizontalScrollView dockScroll=new HorizontalScrollView(this);
+        dockScroll.setFillViewport(true);
+        dockScroll.setHorizontalScrollBarEnabled(false);
+        dockScroll.addView(dock,new FrameLayout.LayoutParams(-2,-2));
+        root.addView(dockScroll,new LinearLayout.LayoutParams(-1,-2));
         enter(dock, 65);
         enter(viewport, 0);
 
-        if (isOffice()) showOffice();
-        else render();
+        try {
+            if (isOffice()) showOffice();
+            else render();
+        } catch (RuntimeException unavailable) {
+            if(pdfOpen()) showNativePdf();
+            else {
+                Info info=document.info();
+                discardReader();
+                showError(info,"Preview unavailable. Check Android System WebView and reopen this file.");
+            }
+        }
     }
 
     private void render() {
@@ -800,7 +849,7 @@ public final class MainActivity extends Activity {
                     showError(info, "The document renderer stopped. Reopen the file to try again.");
                 });
         viewport.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        web.onTap = ()->{if(!stripVisible)toggleChrome();};
+        web.onTap = ()->{if(!stripVisible || focused)toggleChrome();};
         updateControls();
     }
 
@@ -829,7 +878,12 @@ public final class MainActivity extends Activity {
 
     private void fallbackPdf(ReaderWebView failed){
         if(failed==null || failed!=web || !pdfOpen() || isDestroyed())return;
+        showNativePdf();
+    }
+
+    private void showNativePdf(){
         drawing=false;
+        if(inkTools!=null){root.removeView(inkTools);inkTools=null;}
         disposeWeb();
         viewport.removeAllViews();
         nativePdf=new PdfList(this,document.file(),document.count(),position,worker,
@@ -921,7 +975,7 @@ public final class MainActivity extends Activity {
                     }
                 }
             }catch(Exception error){
-                runOnUiThread(()->{if(reader==web)showError(opened.info(),"Cannot read these pages.");});
+                runOnUiThread(()->fallbackPdf(reader));
                 return;
             }
             String html="""
@@ -1061,7 +1115,7 @@ public final class MainActivity extends Activity {
         if (document == null || positionLabel == null) return;
         int count = pageCount();
         float scale = grid() ? gridScale : pageView != null ? pageView.zoom() : web != null ? web.zoom() : 1f;
-        if(count>0 && currentUri!=null && preferences().getInt("pos"+currentUri,-1)!=position)
+        if(count>0 && currentUri!=null && (preferences().getInt("pos"+currentUri,-1)!=position || preferences().getInt("count"+currentUri,0)!=count))
             preferences().edit().putInt("pos"+currentUri,position).putInt("count"+currentUri,count).apply();
         int selected = isOffice() ? officeRequested : position;
         enabled(priorButton, !navigationPending && count > 0 && selected > 0);
@@ -1090,6 +1144,7 @@ public final class MainActivity extends Activity {
             for (int i = 0; i < sheetTabs.getChildCount(); i++) {
                 View tab = sheetTabs.getChildAt(i);
                 tab.setSelected(i == position);
+                ((TextView)tab).setTextColor(i==position?WHITE:INK);
                 tab.setBackground(glass(24, i == position));
                 if (i == position) tab.requestRectangleOnScreen(new android.graphics.Rect(0, 0, tab.getWidth(), tab.getHeight()));
             }
@@ -1127,7 +1182,10 @@ public final class MainActivity extends Activity {
                 }
             });
         }
-        if(!sheet) preview.onTap=this::toggleChrome;
+        if(!sheet){
+            preview.onTap=this::toggleChrome;
+            if(!document.info().name().toLowerCase(java.util.Locale.ROOT).endsWith(".cbz"))applyReadingStyle(preview);
+        }
         web = preview;
         web.setBackgroundColor(WHITE);
         web.setWebViewClient(new WebViewClient() {
@@ -1149,6 +1207,7 @@ public final class MainActivity extends Activity {
             }
 
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if(view!=web || document==null)return true;
                 Info info = document.info();
                 discardReader();
                 showError(info, "The document renderer stopped. Reopen the file to try again.");
@@ -1194,8 +1253,10 @@ public final class MainActivity extends Activity {
         if (document == null || requested < 0 || requested >= pageCount()) return;
         int current = isOffice() ? officeRequested : position;
         if(nativePdf!=null){nativePdf.setSelection(requested);position=requested;updateControls();return;}
-        if(pdfOpen() && web!=null){web.evaluateJavascript("jump("+requested+")",null);return;}
+        if(pdfOpen() && web!=null){stopSpeech();web.evaluateJavascript("jump("+requested+")",null);return;}
         if (requested == current) return;
+        if(findBar!=null){root.removeView(findBar);findBar=null;}
+        stopSpeech();
         if (isOffice()) {
             if (web == null || navigationPending) return;
             playback.removeCallbacks(advance);
@@ -1222,7 +1283,10 @@ public final class MainActivity extends Activity {
         return document != null && document.info().format() == Format.SHEET;
     }
 
-    private void toggleChrome(){if(viewport!=null&&!drawing) setFocused(!focused);}
+    private void toggleChrome(){
+        playback.removeCallbacks(hideDuringPlay);
+        if(viewport!=null&&!drawing)setFocused(!focused);
+    }
 
     private void setFocused(boolean value) {
         focused = value;
@@ -1234,7 +1298,7 @@ public final class MainActivity extends Activity {
         }
         getWindow().getDecorView().setSystemUiVisibility(value ?
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : systemBars());
         root.requestApplyInsets();
     }
 
@@ -1255,7 +1319,10 @@ public final class MainActivity extends Activity {
             if (web.zoom() > 1.01f) web.zoomBy(1f / web.zoom());
             if (isOffice()) web.evaluateJavascript("window.folioFit?.(true)", null);
             web.scrollTo(0, isOffice() ? 0 : web.getScrollY());
-            if (isSlides()) setFocused(true);
+            if (isSlides()){
+                if(stripVisible){web.evaluateJavascript("window.toggleStrip?.()",null);stripVisible=false;}
+                setFocused(true);
+            }
         }
     }
 
@@ -1287,7 +1354,12 @@ public final class MainActivity extends Activity {
             stopSlideshow();
             return;
         }
+        if(stripVisible && web!=null){
+            web.evaluateJavascript("window.toggleStrip?.()",null);stripVisible=false;
+        }
         playing = true;
+        if(!getSystemService(android.view.accessibility.AccessibilityManager.class).isTouchExplorationEnabled())
+            playback.postDelayed(hideDuringPlay,1800);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (officeRequested == pageCount() - 1) goTo(0);
         updateControls();
@@ -1308,7 +1380,11 @@ public final class MainActivity extends Activity {
         if (playing && started && isSlides() && !navigationPending) move(1);
     }
 
+    private final Runnable hideDuringPlay=()->{
+        if(playing && started && !focused && hasWindowFocus())setFocused(true);
+    };
     private void stopSlideshow() {
+        playback.removeCallbacks(hideDuringPlay);
         playback.removeCallbacks(advance);
         if (!playing) return;
         playing = false;
@@ -1700,14 +1776,19 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void discardReader() {
+    private void rememberScale() {
         if(currentUri!=null&&document!=null){
             float z=grid()?gridScale:pageView!=null?pageView.zoom():web!=null?web.zoom():1;
             preferences().edit().putFloat("scale"+currentUri,z).apply();
         }
+    }
+    private void discardReader(){
+        rememberScale();
         if(timer!=null){timer.stop();timer=null;}
-        if(speech!=null) speech.stop();
+        stopSpeech();
         stripVisible=false;
+        inkTools=null;
+        findBar=null;
         drawing=false;
         if (focused) setFocused(false);
         stopSlideshow();
@@ -1881,6 +1962,10 @@ public final class MainActivity extends Activity {
     }
     private void pdfActions(Actions menu){
         menu.add("Recognize text",this::recognize);
+        if(nativePdf!=null)menu.add("Retry interactive viewer",()->{
+            nativePdf=null;viewport.removeAllViews();
+            try{renderPdf();}catch(RuntimeException unavailable){showNativePdf();}
+        });
         if(web!=null){
             if(!drawing)menu.add("Simple PDF viewer",()->fallbackPdf(web));
             if(!drawing)menu.add("Markup",()->group(this::markupActions));
@@ -1897,7 +1982,7 @@ public final class MainActivity extends Activity {
             if(Build.VERSION.SDK_INT>=35){
                 menu.add("Search PDF",()->input("Search PDF",q->{if(!q.isEmpty())searchPdf(q);}));
                 menu.add("Read page aloud",()->searchPdf(null));
-                menu.add("Stop reading",()->{if(speech!=null)speech.stop();});
+                menu.add("Stop reading",this::stopSpeech);
             }
     }
     private void markupActions(Actions menu){
@@ -1908,20 +1993,52 @@ public final class MainActivity extends Activity {
                 menu.add("Underline",()->annotate("underline"));
             }
     }
+    private View findBar;
     private void findOnPage(){
+        if(findBar!=null){root.removeView(findBar);findBar=null;}
         input("Find on page",q->{
+                if(web==null||q.isEmpty())return;
                 web.findAllAsync(q);
                 LinearLayout bar=row();
+                findBar=bar;
                 bar.addView(tool("Previous",()->web.findNext(false)));
                 bar.addView(tool("Next",()->web.findNext(true)));
-                bar.addView(tool("Done",()->{web.clearMatches();root.removeView(bar);}));
+                bar.addView(tool("Done",()->{web.clearMatches();root.removeView(bar);findBar=null;}));
                 root.addView(bar,1);
             });
     }
+    private void applyReadingStyle(ReaderWebView view){
+        view.getSettings().setTextZoom(preferences().getInt("reading-size",100));
+        if(Build.VERSION.SDK_INT>=29){
+            if(preferences().getBoolean("reading-night",false)){
+                android.graphics.Paint paint=new android.graphics.Paint();
+                paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(new float[]{
+                    -0.9f,0,0,0,245, 0,-0.9f,0,0,245, 0,0,-0.9f,0,245, 0,0,0,1,0}));
+                view.setLayerType(View.LAYER_TYPE_HARDWARE,paint);
+            }else view.setLayerType(View.LAYER_TYPE_NONE,null);
+        }
+    }
+    private void readingSize(){
+        Actions sizes=new Actions();
+        for(int size:new int[]{85,100,115,130,150,180}){
+            sizes.add(getString(R.string.zoom_percent,size),()->{
+                preferences().edit().putInt("reading-size",size).apply();
+                if(web!=null)applyReadingStyle(web);
+            });
+        }
+        sizes.show();
+    }
     private void readingActions(Actions menu){
+            if(!isOffice()&&!grid()&&!document.info().name().toLowerCase(java.util.Locale.ROOT).endsWith(".cbz")){
+                menu.add("Text size",this::readingSize);
+                if(Build.VERSION.SDK_INT>=29)menu.add("Toggle night reading",()->{
+                    preferences().edit().putBoolean("reading-night",!preferences().getBoolean("reading-night",false)).apply();
+                    if(web!=null)applyReadingStyle(web);
+                });
+            }
             menu.add("Find on page",this::findOnPage);
             menu.add("Read aloud",this::read);
-            if(speech!=null)menu.add("Stop reading",()->speech.stop());
+            if(speech!=null)menu.add("Stop reading",this::stopSpeech);
             menu.add(isOffice()&&!isSlides()?"Print document / Save as PDF":"Print / Save as PDF",()->{
                 android.print.PrintManager printer=getSystemService(android.print.PrintManager.class);
                 String name=document.info().name();
@@ -2034,13 +2151,37 @@ public final class MainActivity extends Activity {
             try{speak(new JSONArray("["+value+"]").getString(0));}catch(Exception e){toast("No text available");}
         });
     }
+    private int voiceSession;
+    private void stopSpeech(){
+        voiceSession++;
+        if(speech!=null){speech.stop();speech.shutdown();speech=null;}
+    }
     private void speak(String text){
-        if(speech!=null)speech.shutdown();
-        speech=new android.speech.tts.TextToSpeech(this,status->{
+        stopSpeech();
+        if(text.trim().isEmpty()){toast("No readable text");return;}
+        int id=voiceSession;
+        speech=new android.speech.tts.TextToSpeech(this,status->playback.post(()->{
+            if(id!=voiceSession||!started||speech==null)return;
             if(status!=0){toast("Speech engine unavailable");return;}
-            for(int i=0;i<text.length();i+=3000)
-                speech.speak(text.substring(i,Math.min(text.length(),i+3000)),1,null,"part"+i);
-        });
+            speech.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
+                public void onStart(String part){}
+                public void onError(String part){playback.post(()->{
+                    if(id==voiceSession){stopSpeech();toast("Read aloud unavailable");}
+                });}
+                public void onDone(String part){playback.post(()->sayNext(id,text,Integer.parseInt(part)));}
+            });
+            sayNext(id,text,0);
+        }));
+    }
+    private void sayNext(int id,String text,int from){
+        if(id!=voiceSession || speech==null || !started || from>=text.length())return;
+        int end=Math.min(text.length(),from+2800);
+        if(end<text.length()){
+            int space=text.lastIndexOf(' ',end);
+            if(space>from+1200)end=space+1;
+            else if(Character.isHighSurrogate(text.charAt(end-1)))end--;
+        }
+        speech.speak(text.substring(from,end),android.speech.tts.TextToSpeech.QUEUE_ADD,null,Integer.toString(end));
     }
     private android.widget.Chronometer timer;
     private void toggleTimer(){
@@ -2132,6 +2273,7 @@ public final class MainActivity extends Activity {
             catch(Exception e){toast("Enter a column number");}
         });
     }
+    private LinearLayout inkTools;
     private boolean drawing;
     private final class InkStore {
         final String key;
@@ -2149,13 +2291,14 @@ public final class MainActivity extends Activity {
         web.evaluateJavascript("ink("+JSONObject.quote(mode)+")",null);
         if(!drawing)return;
         LinearLayout tools=row();
+        inkTools=tools;
         tools.setGravity(Gravity.CENTER);
         tools.addView(tool("Undo",()->web.evaluateJavascript("undo()",null)));
-        tools.addView(tool("Done",()->{annotate("");root.removeView(tools);}));
+        tools.addView(tool("Done",()->{annotate("");root.removeView(tools);inkTools=null;}));
         root.addView(tools,1);
         toast("Marks are saved in Folio only");
     }
-    @android.annotation.TargetApi(35)
+    @androidx.annotation.RequiresApi(35)
     private void searchPdf(String query){
         Document opened=document;
         int page=position;
@@ -2196,8 +2339,7 @@ public final class MainActivity extends Activity {
         worker.submit(()->{
             StringBuilder text=new StringBuilder();
             try(ZipFile zip=new ZipFile(opened.file())){
-                String rel="ppt/slides/_rels/slide"+n+".xml.rels";
-                String file=FilePreview.notePath(zip,rel,n);
+                String file=FilePreview.notePath(zip,n-1);
                 if(file!=null){
                     var parser=FilePreview.parser(zip,file);
                     while(parser.next()!=org.xmlpull.v1.XmlPullParser.END_DOCUMENT){
