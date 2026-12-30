@@ -55,6 +55,10 @@ async function word(buffer) {
     let current = null;
     let currentIndex = -1;
     let whole = false;
+    window.mobileReading = size => {
+        whole=false; paper.classList.toggle("mobile",size>0);
+        paper.style.setProperty("--read-size",size+"px"); fitPage();
+    };
     window.folioFit = value => { whole = value; fitPage(); window.scrollTo(0, 0); };
     function fitPage() {
         if (!current) return;

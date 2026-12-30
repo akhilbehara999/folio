@@ -53,6 +53,7 @@ final class ReaderWebView extends WebView {
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (onTap != null) taps.onTouchEvent(event);
+        if(paginate==null)return super.onTouchEvent(event);
         boolean fitted = zoom() < 1.02f && !canScrollHorizontally(-1) && !canScrollHorizontally(1);
         int direction = swipe.track(event, fitted);
         if (direction == 0) return super.onTouchEvent(event);

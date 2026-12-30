@@ -60,3 +60,13 @@ body {
 #status[hidden] {
   display: none;
 }
+#paper.mobile section.docx {
+  min-height: 0 !important;
+  height: auto !important;
+  width: calc(100vw - 12px) !important;
+  padding: 20px !important;
+  overflow-wrap: anywhere;
+}
+#paper.mobile section.docx article { columns: auto !important; }
+#paper.mobile section.docx :is(p,span) { font-size: var(--read-size, 17px) !important; line-height: 1.55 !important; }
+#paper.mobile section.docx :is(table,img) { max-width: 100% !important; }

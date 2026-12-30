@@ -56,7 +56,8 @@ final class FilePreview {
             case "docx" -> Format.WORD;
             case "xlsx", "csv", "tsv" -> Format.SHEET;
             case "pptx" -> Format.SLIDES;
-            case "epub" -> Format.BOOK;
+            case "ods" -> Format.SHEET;
+            case "rar","zip","cbz","odt","odp","epub" -> Format.BOOK;
             case "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "heif", "avif", "ico" -> Format.IMAGE;
             case "txt", "md", "json", "xml", "yaml", "yml", "log", "ini", "html", "htm", "rtf" -> Format.TEXT;
             default -> Format.UNKNOWN;
@@ -78,6 +79,21 @@ final class FilePreview {
         String lower = name.toLowerCase(Locale.ROOT);
         return lower.endsWith(".csv") || lower.endsWith(".tsv")
                 || "text/csv".equals(mime) || "text/tab-separated-values".equals(mime);
+    }
+
+    static Page markdown(InputStream input) throws IOException {
+        String text=escape(decode(read(input)));
+        StringBuilder body=new StringBuilder();
+        for(String line:text.split("\n")){
+            String tag=line.startsWith("# ")?"h1":line.startsWith("## ")?"h2":line.startsWith("### ")?"h3":"p";
+            body.append("<").append(tag).append(">");
+            if(!tag.equals("p"))line=line.substring(line.indexOf(' ')+1);
+            if(line.startsWith("- "))line="• "+line.substring(2);
+            body.append(line.replaceAll("[*][*]([^*]+)[*][*]","<strong>$1</strong>"))
+                .append("</").append(tag).append(">");
+            if(body.length()>MAX_PREVIEW_CHARACTERS)break;
+        }
+        return new Page("Markdown",body.toString());
     }
 
     static Page text(InputStream input) throws IOException {
@@ -160,12 +176,17 @@ final class FilePreview {
         XmlPullParser xml = parser(zip, "xl/workbook.xml");
         List<Page> pages = new ArrayList<>();
         int total = 0;
+        boolean use1904=false;
         for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if(event==XmlPullParser.START_TAG && "workbookPr".equals(xml.getName())){
+                String setting=attribute(xml,"date1904");
+                use1904="1".equals(setting)||"true".equals(setting);
+            }
             if (event != XmlPullParser.START_TAG || !"sheet".equals(xml.getName())) continue;
             String name = attribute(xml, "name");
             String path = links.get(attribute(xml, "id"));
             if (path == null || zip.getEntry(path) == null) continue;
-            String html = sheet(parser(zip, path), shared, formats);
+            String html = sheet(parser(zip, path), shared, formats,use1904);
             if (pages.size() >= MAX_SECTIONS - 1 || total + html.length() > MAX_PREVIEW_CHARACTERS) {
                 addLimitPage(pages);
                 break;
@@ -180,6 +201,8 @@ final class FilePreview {
         List<String> styles = new ArrayList<>();
         if (zip.getEntry("xl/styles.xml") == null) return styles;
         Map<String, String> custom = new HashMap<>();
+        custom.put("9","0%");custom.put("10","0.00%");
+        for(int i=14;i<=17;i++)custom.put(Integer.toString(i),"yyyy-mm-dd");
         XmlPullParser xml = parser(zip, "xl/styles.xml");
         boolean cells = false;
         for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
@@ -193,13 +216,25 @@ final class FilePreview {
         return styles;
     }
 
-    private static String number(String value, String style, List<String> formats) {
+    private static String number(String value, String style, List<String> formats,boolean use1904) {
         try {
             java.math.BigDecimal n = new java.math.BigDecimal(value);
             if (Math.abs((long)n.scale()) > 256) return value;
             if (style != null) {
                 int index = Integer.parseInt(style);
                 String pattern = index >= 0 && index < formats.size() ? formats.get(index) : null;
+                if(pattern!=null){
+                    if(pattern.matches("0([.]0{1,6})?%"))
+                        return n.movePointRight(2).setScale(Math.max(0,pattern.length()-3),java.math.RoundingMode.HALF_UP).toPlainString()+"%";
+                    if(pattern.matches("(?i)[ymd./ -]+")&&pattern.toLowerCase(Locale.ROOT).contains("d")&&n.signum()>=0&&n.compareTo(java.math.BigDecimal.valueOf(2957000))<0){
+                        long days=n.longValue();
+                        if(!use1904&&days==60)return "1900-02-29";
+                        return (use1904?java.time.LocalDate.of(1904,1,1):java.time.LocalDate.of(1899,12,31))
+                            .plusDays(!use1904&&days>60?days-1:days).toString();
+                    }
+                    if(pattern.matches("[$€£₹]#,##0[.]00"))
+                        return pattern.charAt(0)+String.format(Locale.US,"%,.2f",n);
+                }
                 if (pattern != null && pattern.matches("0{2,64}") && n.stripTrailingZeros().scale() <= 0) {
                     String digits = n.abs().toBigIntegerExact().toString();
                     return (n.signum() < 0 ? "-" : "") +
@@ -212,7 +247,7 @@ final class FilePreview {
         }
     }
 
-    private static String sheet(XmlPullParser xml, List<String> shared, List<String> formats) throws Exception {
+    private static String sheet(XmlPullParser xml, List<String> shared, List<String> formats,boolean use1904) throws Exception {
         List<List<String>> rows = new ArrayList<>();
         int cellCount = 0;
         List<String> row = new ArrayList<>();
@@ -243,7 +278,7 @@ final class FilePreview {
                         String text = cell(value.toString(), type, shared);
                         if (value.length() == 0 && !formula.isEmpty()) text = "=" + formula;
                         else if ((type == null || "n".equals(type)) && !text.isEmpty() && text.length() < 128)
-                            text = number(text, style, formats);
+                            text = number(text,style,formats,use1904);
                         row.set(column, text);
                     } else {
                         truncated = true;
@@ -383,7 +418,13 @@ final class FilePreview {
         }
     }
 
-    private static XmlPullParser parser(ZipFile zip, String path) throws Exception {
+    static String notePath(ZipFile zip,String rel,int number)throws Exception {
+        for(String path:relationships(zip,rel,"ppt/slides/slide"+number+".xml").values())
+            if(path.startsWith("ppt/notesSlides/"))return path;
+        return null;
+    }
+
+    static XmlPullParser parser(ZipFile zip, String path) throws Exception {
         ZipEntry entry = zip.getEntry(path);
         if (entry == null || entry.isDirectory()) throw new IOException("The file is missing a required section.");
         try (InputStream input = zip.getInputStream(entry)) {
@@ -450,6 +491,62 @@ final class FilePreview {
     private static String escape(String text) {
         return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    static List<Page> archive(ZipFile zip,String name) throws Exception {
+        List<Page> pages=new ArrayList<>();
+        String lower=name.toLowerCase(Locale.ROOT);
+        if(lower.endsWith(".zip")||lower.endsWith(".cbz")){
+            List<String> names=new ArrayList<>();
+            var entries=zip.entries();
+            while(entries.hasMoreElements()&&names.size()<10000){
+                ZipEntry e=entries.nextElement();
+                if(!e.isDirectory())names.add(e.getName());
+            }
+            java.util.Collections.sort(names);
+            StringBuilder index=new StringBuilder();
+            for(String path:names){
+                if(lower.endsWith(".cbz")&&format(path,null)==Format.IMAGE){
+                    try(InputStream in=zip.getInputStream(zip.getEntry(path))){
+                        String data=java.util.Base64.getEncoder().encodeToString(read(in));
+                        if(index.length()+data.length()>MAX_PREVIEW_CHARACTERS){addLimitPage(pages);break;}
+                        index.append(data);
+                        pages.add(new Page(path,"<img style='width:100%' src='data:image/jpeg;base64,"+data+"'>"));
+                    }
+                }else if(lower.endsWith(".zip")){
+                    index.append("<p>").append(escape(path)).append("</p>");
+                    if(index.length()>MAX_PREVIEW_CHARACTERS)break;
+                }
+            }
+            if(lower.endsWith(".zip"))pages.add(new Page("Contents",index.toString()));
+        }else{
+            XmlPullParser xml=parser(zip,"content.xml");
+            StringBuilder html=new StringBuilder();
+            boolean sheet=lower.endsWith(".ods");
+            int total=0;
+            for(int event=xml.getEventType();event!=XmlPullParser.END_DOCUMENT;event=xml.next()){
+                String tag=xml.getName();
+                if(event==XmlPullParser.TEXT)html.append(escape(xml.getText()));
+                if(tag==null)continue;
+                String element=switch(tag){
+                    case "table" -> "table";
+                    case "table-row" -> "tr";
+                    case "table-cell","covered-table-cell" -> "td";
+                    case "p" -> "p";
+                    case "h" -> "h2";
+                    default -> "";
+                };
+                if(!element.isEmpty())html.append(event==XmlPullParser.START_TAG?"<":"</").append(element).append(">");
+                if(event==XmlPullParser.END_TAG&&("page".equals(tag)||sheet&&"table".equals(tag))){
+                    pages.add(new Page((sheet?"Sheet ":"Slide ")+(pages.size()+1),html.toString()));
+                    total+=html.length();html.setLength(0);
+                }
+                if(total+html.length()>MAX_PREVIEW_CHARACTERS||pages.size()>=MAX_SECTIONS){addLimitPage(pages);break;}
+            }
+            if(pages.isEmpty()&&html.length()>0)pages.add(new Page("Document",html.toString()));
+        }
+        if(pages.isEmpty())throw new IOException("The file contains no readable pages.");
+        return pages;
     }
 
     private FilePreview() {}

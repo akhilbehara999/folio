@@ -5,7 +5,7 @@
     table.before(frame);
     frame.style.overflow = 'hidden';
     frame.append(table);
-    const width = table.offsetWidth, height = table.offsetHeight;
+    let width = table.offsetWidth, height = table.offsetHeight;
     let scale = 1, fitted = false, pinch = null;
     function fitScale() {
         return Math.min(1, document.documentElement.clientWidth / width);
@@ -20,6 +20,7 @@
         frame.style.height = Math.ceil(height * scale) + 'px';
         table.style.transform = 'scale(' + scale + ')';
         scrollTo(fitted ? 0 : left, Math.max(0, top));
+        if(pinned)pin();
         document.title = 'grid:' + scale;
     }
     window.gridZoom = factor => {
@@ -46,5 +47,42 @@
         pinch = p;
     }, {passive:false});
     for (const event of ['touchend','touchcancel']) document.addEventListener(event, () => pinch = null);
+    const body = table.tBodies[0];
+    window.filterRows = query => {
+        const term = query.toLowerCase();
+        for (const row of Array.from(body.rows).slice(1)) row.hidden = !row.textContent.toLowerCase().includes(term);
+        width = table.offsetWidth; height = table.offsetHeight;
+        apply(fitted ? fitScale() : scale); scrollTo(0,0);
+    };
+    window.sortRows = (col,order) => {
+        if(col<0 || col>=table.rows[0].cells.length)return;
+        const key = row => row.cells[col]?.textContent || "";
+        const collator = new Intl.Collator(undefined,{numeric:true});
+        const rows=Array.from(body.rows).slice(1);
+        rows.sort((a,b)=>order*collator.compare(key(a),key(b)));
+        rows.forEach(row=>body.append(row));scrollTo(0,0);
+    };
+    table.addEventListener("click",e=>{
+        const cell=e.target.closest("td");if(!cell)return;
+        const selection=getSelection(),range=document.createRange();
+        range.selectNodeContents(cell);selection.removeAllRanges();selection.addRange(range);
+        document.title="cell:"+cell.cellIndex+":"+cell.parentNode.rowIndex+":"+Date.now();
+    });
+    let pinned = false;
+    function pin(){
+        const row=table.rows[0];
+        if(!row)return;
+        row.style.position='relative';
+        row.style.zIndex=2;
+        row.style.transform='translateY('+(pinned?scrollY/scale:0)+'px)';
+        table.style.setProperty('--pinned', (pinned?scrollX/scale:0)+'px');
+    }
+    window.freeze = () => {
+        pinned=!pinned;
+        table.classList.toggle('freeze',pinned);
+        pin();
+    };
+    window.addEventListener('scroll',()=>{if(pinned)pin()});
+    window.restoreZoom = value => apply(value,0,0);
     apply(1);
 })();

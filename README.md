@@ -6,14 +6,18 @@ Folio is a native Android file viewer for Android 8.0 and newer. Tap **Browse fi
 
 | Files | Viewer |
 | --- | --- |
-| PDF | Rendered pages with navigation and zoom |
+| PDF | Continuous vertical scrolling, zoom, bookmarks, local pen marks and night mode |
 | JPG, PNG, WebP, GIF, and other Android-supported images | Image preview with zoom. Image support depends on the Android version. |
 | DOCX | Page layout, formatting, tables, images, and headers and footers |
 | XLSX | Tables with sheet navigation and stored cell values |
 | PPTX | Slide layouts, styles, shapes, images, tables, and supported charts |
 | EPUB | Readable chapters in book order |
-| CSV and TSV | Table preview |
-| TXT, Markdown, JSON, XML, and similar files | Plain-text preview |
+| CSV and TSV | Table preview with sorting, filtering and frozen headers |
+| TXT, Markdown, JSON, XML, and similar files | Text preview with basic Markdown headings and emphasis |
+| ZIP and supported RAR versions | Archive contents list only |
+| ODT, ODP, ODS, CBZ | Basic text, table or image previews |
+
+PDFs scroll up and down. The PDF arrows move vertically. Tap the page counter to jump and use the menu for bookmarks and nearby thumbnails. Changes to PDF marks stay in Folio. For documents of up to 40 pages, **Print or save marked copy** makes a rasterized copy. PDF text search and read-aloud need Android 15 or newer.
 
 Pinch with two fingers to zoom. Swipe left or right at fit size to move between slides, pages, or sections. When zoomed in, drag to pan and use the arrows to change pages.
 
@@ -26,6 +30,14 @@ Tap **Fit** to reset a PDF or image to the viewport, fit a Word page, or show a 
 The interface uses Manrope under the SIL Open Font License. See [the bundled license](app/src/main/assets/Manrope-OFL.txt).
 
 Folio reads files through Android's document picker and displays them on the device. It requires no account or internet permission.
+
+## Version 0.5 device requirements
+
+- Scan and Latin-script OCR use Google Play services. Initial component downloads may be needed. Voice output uses the Android speech engine.
+- Experimental summaries and questions use Gemini Nano on supported devices with an available model. They use up to 5,000 characters from the current page or preview. Check answers against the source.
+- **Files → Private copies** uses Android Keystore and strong biometrics on Android 11 and newer. This stores an encrypted copy of up to 12 MB. The original is unchanged. The restore action exports an unencrypted file to a location you choose. Keep the original and remember the extension. Removing the app or changing biometric enrollment can invalidate access.
+- Tabs reopen documents from their URI. New windows and split screen depend on the device. Cloud files use Android document providers. File thumbnails depend on the provider.
+- Office printing uses the current WebView preview. It does not convert every page of a Word document. Archive and OpenDocument previews are limited. Advanced Excel formats and original PowerPoint animations may be missing.
 
 ## Build
 

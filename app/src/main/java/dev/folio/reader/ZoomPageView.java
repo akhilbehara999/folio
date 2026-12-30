@@ -22,6 +22,7 @@ final class ZoomPageView extends View {
     private final PageSwipe swipe;
     private final IntConsumer paginate;
     private final Runnable zoomChanged;
+    Runnable tap;
     private float zoom = 1f;
     private boolean fitWidth;
     private float offsetX;
@@ -68,6 +69,7 @@ final class ZoomPageView extends View {
                 return true;
             }
 
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) { if(tap!=null) tap.run(); return true; }
             @Override public boolean onDoubleTap(MotionEvent event) {
                 applyZoom(zoom > 1.01f ? 1f : 2f, event.getX(), event.getY());
                 return true;
