@@ -1,7 +1,11 @@
 <resources>
-    <string name="page_label">Page</string>
-    <string name="slide_label">Slide</string>
     <string name="pdf_page">PDF page %1$d</string>
-    <string name="section_position">%1$s  ·  %2$d / %3$d</string>
+    <string name="page_counter">%1$d / %2$d</string>
+    <string name="page_range">Enter a number from 1 to %1$d.</string>
     <string name="zoom_percent">%1$d%%</string>
+    <string name="slide_interval_short">%1$d s</string>
+    <plurals name="slide_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
 </resources>

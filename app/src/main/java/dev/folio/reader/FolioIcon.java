@@ -1,0 +1,121 @@
+package dev.folio.reader;
+
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+
+/** The reader's line icons use a shared 24-unit grid. */
+final class FolioIcon extends Drawable {
+    enum Kind { PDF, WORD, SLIDES, SHEET, BOOK, IMAGE, TEXT, FOLDER, BACK, PREVIOUS, NEXT,
+        MORE, FIT, ROTATE, PLAY, PAUSE, PLUS, MINUS }
+
+    private final Kind kind;
+    private final int size;
+    private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    FolioIcon(Kind kind, int color, int size) {
+        this.kind = kind;
+        this.size = size;
+        ink.setColor(color);
+        ink.setStrokeWidth(1.65f);
+        ink.setStrokeCap(Paint.Cap.ROUND);
+        ink.setStrokeJoin(Paint.Join.ROUND);
+    }
+
+    @Override public void draw(Canvas canvas) {
+        int saved = canvas.save();
+        canvas.translate(getBounds().left, getBounds().top);
+        canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+        ink.setStyle(Paint.Style.STROKE);
+        switch (kind) {
+            case PDF, WORD -> {
+                line(canvas, 5, 3, 14, 3, 19, 8, 19, 21, 5, 21, 5, 3);
+                line(canvas, 14, 3, 14, 8, 19, 8);
+                if (kind == Kind.WORD) {
+                    line(canvas, 8, 12, 16, 12);
+                    line(canvas, 8, 16, 16, 16);
+                }
+            }
+            case SLIDES -> {
+                canvas.drawRoundRect(3, 4, 21, 16, 1.6f, 1.6f, ink);
+                line(canvas, 12, 16, 12, 20);
+                line(canvas, 8, 21, 12, 18, 16, 21);
+            }
+            case SHEET -> {
+                canvas.drawRoundRect(3, 4, 21, 20, 2, 2, ink);
+                line(canvas, 10, 4, 10, 20);
+                line(canvas, 3, 9, 21, 9);
+                line(canvas, 3, 14, 21, 14);
+            }
+            case BOOK -> {
+                line(canvas, 12, 6, 8, 4, 3, 4, 3, 18, 8, 18, 12, 20, 16, 18, 21, 18, 21, 4, 16, 4, 12, 6, 12, 20);
+            }
+            case IMAGE -> {
+                canvas.drawRoundRect(3, 4, 21, 20, 2, 2, ink);
+                canvas.drawCircle(8, 9, 1.2f, ink);
+                line(canvas, 4, 17, 9, 13, 12, 15, 16, 11, 21, 17);
+            }
+            case TEXT -> {
+                line(canvas, 4, 6, 20, 6);
+                line(canvas, 4, 12, 16, 12);
+                line(canvas, 4, 18, 12, 18);
+            }
+            case FOLDER -> line(canvas, 3, 6, 9, 6, 11, 8, 21, 8, 21, 19, 3, 19, 3, 6);
+            case BACK -> {
+                line(canvas, 19, 12, 5, 12);
+                line(canvas, 11, 6, 5, 12, 11, 18);
+            }
+            case PREVIOUS -> line(canvas, 14, 6, 8, 12, 14, 18);
+            case NEXT -> line(canvas, 10, 6, 16, 12, 10, 18);
+            case MORE -> {
+                ink.setStyle(Paint.Style.FILL);
+                for (int y = 6; y <= 18; y += 6) canvas.drawCircle(12, y, 1.3f, ink);
+            }
+            case FIT -> {
+                line(canvas, 4, 9, 4, 4, 9, 4);
+                line(canvas, 15, 4, 20, 4, 20, 9);
+                line(canvas, 20, 15, 20, 20, 15, 20);
+                line(canvas, 9, 20, 4, 20, 4, 15);
+            }
+            case ROTATE -> {
+                canvas.drawRoundRect(7, 5, 17, 19, 1.5f, 1.5f, ink);
+                canvas.drawArc(2, 2, 22, 22, 195, 64, false, ink);
+                line(canvas, 7, 1, 11, 2, 9, 6);
+                canvas.drawArc(2, 2, 22, 22, 15, 64, false, ink);
+                line(canvas, 17, 23, 13, 22, 15, 18);
+            }
+            case PLAY -> {
+                ink.setStyle(Paint.Style.FILL);
+                line(canvas, 8, 5, 19, 12, 8, 19, 8, 5);
+            }
+            case PAUSE -> {
+                ink.setStyle(Paint.Style.FILL);
+                canvas.drawRoundRect(7, 5, 10, 19, 1, 1, ink);
+                canvas.drawRoundRect(14, 5, 17, 19, 1, 1, ink);
+            }
+            case MINUS -> line(canvas, 5, 12, 19, 12);
+            case PLUS -> {
+                line(canvas, 5, 12, 19, 12);
+                line(canvas, 12, 5, 12, 19);
+            }
+        }
+        canvas.restoreToCount(saved);
+    }
+
+    private void line(Canvas canvas, float... points) {
+        Path path = new Path();
+        path.moveTo(points[0], points[1]);
+        for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
+        canvas.drawPath(path, ink);
+    }
+
+    @Override public int getIntrinsicWidth() { return size; }
+    @Override public int getIntrinsicHeight() { return size; }
+
+    @Override public void setAlpha(int alpha) { ink.setAlpha(alpha); invalidateSelf(); }
+    @Override public void setColorFilter(ColorFilter filter) { ink.setColorFilter(filter); invalidateSelf(); }
+    @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+}

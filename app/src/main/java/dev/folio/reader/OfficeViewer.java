@@ -54,7 +54,7 @@ final class OfficeViewer {
                                 IntConsumer swipe, Runnable zoom, BiConsumer<Integer, Integer> page,
                                 Runnable loadError, Runnable rendererError) {
         ReaderWebView view = new ReaderWebView(context, true, swipe, zoom);
-        view.setBackgroundColor(0xFFE9EDF3);
+        view.setBackgroundColor(0xFF121937);
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
                 return true;

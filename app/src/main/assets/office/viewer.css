@@ -1,5 +1,5 @@
 :root {
-  background: #e9edf3;
+  background: #121937;
   color: #17243a;
   font-family: system-ui, sans-serif;
 }
@@ -46,6 +46,7 @@ body {
   display: none !important;
 }
 #status {
+  color: #f0f3ff;
   position: fixed;
   inset: 0;
   display: grid;

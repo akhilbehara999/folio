@@ -1,10 +1,10 @@
 <resources>
-    <style name="FolioTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="FolioTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#244FC0</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:colorAccent">#9AB6FF</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowBackground">#F6F8FB</item>
+        <item name="android:windowBackground">#111533</item>
     </style>
 </resources>

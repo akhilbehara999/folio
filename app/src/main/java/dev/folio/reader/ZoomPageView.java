@@ -23,6 +23,7 @@ final class ZoomPageView extends View {
     private final IntConsumer paginate;
     private final Runnable zoomChanged;
     private float zoom = 1f;
+    private boolean fitWidth;
     private float offsetX;
     private float offsetY;
     private float lastFocusX;
@@ -73,7 +74,7 @@ final class ZoomPageView extends View {
             }
 
             @Override public boolean onScroll(MotionEvent first, MotionEvent current, float dx, float dy) {
-                if (zoom > 1f && !pinch.isInProgress() && current.getPointerCount() == 1) {
+                if ((zoom > 1f || fitWidth) && !pinch.isInProgress() && current.getPointerCount() == 1) {
                     offsetX -= dx;
                     offsetY -= dy;
                     constrain();
@@ -87,6 +88,15 @@ final class ZoomPageView extends View {
 
     float zoom() {
         return zoom;
+    }
+
+    void setFitWidth(boolean fitWidth) {
+        this.fitWidth = fitWidth;
+        zoom = 1f;
+        offsetX = 0f;
+        offsetY = fitWidth ? Math.max(0f, (pageHeight() * fit() - getHeight()) / 2f) : 0f;
+        invalidate();
+        zoomChanged.run();
     }
 
     void zoomBy(float factor) {
@@ -115,7 +125,8 @@ final class ZoomPageView extends View {
     }
 
     private float fit() {
-        return Math.min(Math.max(1f, getWidth() - padding * 2) / pageWidth(),
+        float widthScale = Math.max(1f, getWidth() - padding * 2) / pageWidth();
+        return fitWidth ? widthScale : Math.min(widthScale,
                 Math.max(1f, getHeight() - padding * 2) / pageHeight());
     }
 
@@ -165,6 +176,9 @@ final class ZoomPageView extends View {
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
+        if (fitWidth && oldw == 0) {
+            offsetY = Math.max(0f, (pageHeight() * fit() - h) / 2f);
+        }
         constrain();
     }
 }

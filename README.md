@@ -1,6 +1,6 @@
-# Folio Reader
+# Folio
 
-Folio Reader is a native Android file viewer for Android 8.0 and newer. Tap **Browse files** or choose a format from the home screen. You can also choose **Folio Reader** from another app’s **Open with** menu when Android offers it. Recent files stay available when the file provider grants ongoing access.
+Folio is a native Android file viewer for Android 8.0 and newer. Tap **Browse files** or choose a format from the home screen. You can also choose **Folio** from another app’s **Open with** menu when Android offers it. Recent files stay available when the file provider grants ongoing access.
 
 ## Supported previews
 
@@ -16,6 +16,8 @@ Folio Reader is a native Android file viewer for Android 8.0 and newer. Tap **Br
 | TXT, Markdown, JSON, XML, and similar files | Plain-text preview |
 
 Pinch with two fingers to zoom. Swipe left or right at fit size to move between slides, pages, or sections. When zoomed in, drag to pan and use the arrows to change pages.
+
+Use the three-dot menu to rotate the reader, share the original file, or see its information. Paged documents also offer a page jump and fit-to-width controls. Spreadsheet tabs switch sheets. In a presentation, press **Play slideshow** to advance slides at a configurable interval. Rotate the screen for landscape playback, and pause or step through slides from the floating controls.
 
 Word honors page breaks stored by the document editor. Long sections without stored page breaks scroll vertically. Office layout can vary with font availability and advanced features. EPUB uses a text-focused preview. Legacy Office files and encrypted files are unsupported. DOCX and PPTX previews accept files up to 40 MB, with separate limits on expanded content. Spreadsheet previews display up to 500 rows and 50 columns.
 

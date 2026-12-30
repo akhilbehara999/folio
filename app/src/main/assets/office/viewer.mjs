@@ -8,6 +8,15 @@ function publish(index, count) {
     document.title = `folio:${index}:${count}`;
 }
 
+function animateTurn(element, direction) {
+    if (!direction || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    element.getAnimations().forEach(animation => animation.cancel());
+    element.animate([
+        { opacity: 0.8, translate: `${16 * direction}px 0` },
+        { opacity: 1, translate: '0 0' },
+    ], { duration: 155, easing: 'ease-out' });
+}
+
 function reportError(message) {
     status.textContent = message;
     status.hidden = false;
@@ -44,6 +53,7 @@ async function word(buffer) {
     if (!pages.length) throw new Error('Empty document');
 
     let current = null;
+    let currentIndex = -1;
     function fitPage() {
         if (!current) return;
         const width = current.offsetWidth;
@@ -63,6 +73,8 @@ async function word(buffer) {
         fitPage();
         observer.observe(current);
         window.scrollTo(0, 0);
+        if (currentIndex >= 0) animateTurn(frame, Math.sign(index - currentIndex));
+        currentIndex = index;
         publish(index, pages.length);
     };
     window.folioGoToPage(Math.min(start, pages.length - 1));
@@ -97,9 +109,13 @@ async function slides(buffer) {
     window.folioGoToPage = async index => {
         if (index < 0 || index >= viewer.slideCount) return;
         const ticket = ++request;
+        const previous = viewer.currentSlideIndex;
         try {
             await viewer.goToSlide(index);
-            if (ticket === request) publish(index, viewer.slideCount);
+            if (ticket === request) {
+                animateTurn(deck, Math.sign(index - previous));
+                publish(index, viewer.slideCount);
+            }
         } catch {
             if (ticket === request) reportError('This slide couldn’t be displayed.');
         }
