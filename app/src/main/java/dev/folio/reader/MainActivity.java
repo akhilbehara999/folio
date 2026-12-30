@@ -69,11 +69,11 @@ import static dev.folio.reader.FilePreview.Format;
 import static dev.folio.reader.FolioIcon.Kind;
 
 public final class MainActivity extends Activity {
-    private static final int INK = 0xFFF0F3FF;
-    private static final int MUTED = 0xFFB3BEE7;
-    private static final int SURFACE = 0xFF111533;
-    private static final int LINE = 0x557B92E2;
-    private static final int READER_BACKGROUND = 0xFF121937;
+    private static final int INK = 0xFFF4F6FC;
+    private static final int MUTED = 0xFFA2ADC1;
+    private static final int SURFACE = 0xFF0C1019;
+    private static final int LINE = 0x1CFFFFFF;
+    private static final int READER_BACKGROUND = 0xFF080B11;
     private static final int WHITE = Color.WHITE;
     private static final int PICK_FILE = 100;
     private static final long MAX_COPY = 192L * 1024 * 1024;
@@ -88,7 +88,11 @@ public final class MainActivity extends Activity {
     private ImageView nextButton;
     private ImageView smallerButton;
     private ImageView largerButton;
-    private ImageView fitButton;
+    private TextView fitButton;
+    private boolean focused;
+    private float gridScale = 1;
+    private final android.view.animation.Interpolator ease =
+            new android.view.animation.PathInterpolator(.2f, .8f, .2f, 1);
     private ImageView playButton;
     private ProgressBar slideProgress;
     private TextView intervalButton;
@@ -178,7 +182,8 @@ public final class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (currentUri != null) showHome();
+        if (focused) setFocused(false);
+        else if (currentUri != null) showHome();
         else super.onBackPressed();
     }
 
@@ -236,74 +241,82 @@ public final class MainActivity extends Activity {
         int width = Math.min(available, dp(700));
         centering.addView(content, new FrameLayout.LayoutParams(width, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
 
+        LinearLayout mast = row();
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_folio);
-        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        content.addView(logo, centered(dp(64), dp(64)));
-
-        TextView brand = label("Folio", 35, INK, true);
-        brand.setGravity(Gravity.CENTER);
-        brand.setLetterSpacing(-0.035f);
-        content.addView(brand, new LinearLayout.LayoutParams(-1, -2));
-        space(content, 18);
-
-        LinearLayout browse = row();
-        browse.setGravity(Gravity.CENTER);
-        browse.addView(icon(Kind.FOLDER, 22), new LinearLayout.LayoutParams(dp(22), dp(22)));
-        TextView browseLabel = label("Browse files", 16, WHITE, true);
-        LinearLayout.LayoutParams browseName = new LinearLayout.LayoutParams(-2, -2);
-        browseName.leftMargin = dp(10);
-        browse.addView(browseLabel, browseName);
-        glassAction(browse, 28, true, () -> pickFile(Format.UNKNOWN));
-        content.addView(browse, centered(Math.min(width - dp(44), dp(280)), dp(54)));
+        mast.addView(logo, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        TextView brand = label("Folio", 28, INK, true);
+        brand.setPadding(dp(11), 0, 0, 0);
+        mast.addView(brand);
+        content.addView(mast);
         space(content, 24);
 
-        List<Recent> history = history();
-        if (!history.isEmpty()) {
-            addRecents(content, history.subList(0, Math.min(2, history.size())));
-            if (history.size() > 2) {
-                TextView all = button("All recent files", this::showRecentFiles);
-                content.addView(all, new LinearLayout.LayoutParams(-1, dp(48)));
-            }
-            space(content, 12);
-        }
-
+        LinearLayout browse = row();
+        browse.setPadding(dp(19), 0, dp(17), 0);
+        browse.addView(icon(Kind.FOLDER, 26), new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView browseLabel = label("Browse files", 18, WHITE, true);
+        browseLabel.setPadding(dp(14), 0, 0, 0);
+        browse.addView(browseLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        browse.addView(icon(Kind.NEXT, 20), new LinearLayout.LayoutParams(dp(24), dp(24)));
+        glassAction(browse, 22, true, () -> pickFile(Format.UNKNOWN));
+        content.addView(browse, new LinearLayout.LayoutParams(-1, dp(72)));
+        space(content, 26);
+        content.addView(label("File types", 18, INK, true));
+        space(content, 14);
         Format[] formats = {Format.PDF, Format.WORD, Format.SLIDES, Format.SHEET,
-                Format.BOOK, Format.IMAGE, Format.TEXT};
+                Format.BOOK, Format.IMAGE, Format.TEXT, Format.UNKNOWN};
         for (int i = 0; i < formats.length; i += 4) {
             LinearLayout pair = row();
             for (int j = 0; j < 4; j++) {
                 LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, dp(78), 1);
                 if (j > 0) cell.leftMargin = dp(7);
-                pair.addView(i + j < formats.length ? formatTile(formats[i + j]) : new View(this), cell);
+                pair.addView(formatTile(formats[i + j]), cell);
             }
             content.addView(pair);
-            space(content, 8);
+            space(content, 9);
+        }
+        space(content, 17);
+        content.addView(label("Recent files", 18, INK, true));
+        space(content, 13);
+        List<Recent> recent = history();
+        if (recent.isEmpty()) {
+            TextView empty = label("Files you open will appear here.", 14, MUTED, false);
+            empty.setPadding(dp(16), dp(22), dp(16), dp(22));
+            empty.setBackground(shape(0xFF161C28, 18, LINE));
+            content.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+        } else addRecents(content, recent);
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View child = content.getChildAt(i);
+            if (child instanceof LinearLayout || child instanceof TextView) enter(child, Math.min(180, i * 12));
         }
     }
 
-    private void showRecentFiles() {
-        List<Recent> rows = history();
-        String[] names = rows.stream().map(Recent::name).toArray(String[]::new);
-        new AlertDialog.Builder(this).setTitle("Recent files").setItems(names, (dialog, index) ->
-                open(Uri.parse(rows.get(index).uri()), 0, false))
-                .setNegativeButton("Close", null).show();
+    private void enter(View view, int delay) {
+        view.setAlpha(0);
+        view.setTranslationY(dp(14));
+        view.animate().setStartDelay(delay).translationY(0).alpha(1).setDuration(320).setInterpolator(ease).start();
     }
 
     private void addRecents(LinearLayout content, List<Recent> history) {
-        content.addView(label("Recent files", 18, INK, true));
-        space(content, 10);
         for (Recent recent : history) {
             Uri uri = Uri.parse(recent.uri());
             LinearLayout item = row();
-            item.setPadding(dp(9), dp(4), dp(3), dp(4));
-            item.addView(mark(recent.format()), new LinearLayout.LayoutParams(dp(34), dp(34)));
+            item.setPadding(dp(14), dp(10), dp(3), dp(10));
+            ImageView badge = formatIcon(recent.format());
+            badge.setBackground(shape((tint(recent.format()) & 0xffffff) | 0x19000000, 12, 0));
+            item.addView(badge, new LinearLayout.LayoutParams(dp(40), dp(40)));
             TextView name = label(recent.name(), 14, INK, true);
             name.setMaxLines(2);
-            name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            name.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams nameSize = new LinearLayout.LayoutParams(0, -2, 1);
             nameSize.leftMargin = dp(10);
-            item.addView(name, nameSize);
+            LinearLayout detail = column();
+            detail.addView(name);
+            space(detail, 3);
+            int dot = recent.name().lastIndexOf('.');
+            String type = dot < 0 ? recent.format().label : recent.name().substring(dot + 1).toUpperCase(java.util.Locale.ROOT);
+            detail.addView(label(type, 11, MUTED, false));
+            item.addView(detail, nameSize);
             ImageView menu = iconButton(Kind.MORE, "File options for " + recent.name(), null);
             menu.setOnClickListener(view -> showRecentMenu(view, recent, uri));
             item.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -317,6 +330,29 @@ public final class MainActivity extends Activity {
         LinearLayout tile = column();
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(dp(3), dp(5), dp(3), dp(5));
+        tile.addView(formatIcon(format), new LinearLayout.LayoutParams(dp(26), dp(26)));
+        space(tile, 7);
+        TextView name = label(format == Format.UNKNOWN ? "All files" : format.label, 12, INK, true);
+        name.setGravity(Gravity.CENTER);
+        tile.addView(name);
+        glassAction(tile, 17, false, () -> pickFile(format));
+        return tile;
+    }
+
+    private int tint(Format format) {
+        return switch (format) {
+            case PDF -> 0xFFFF8587;
+            case WORD -> 0xFF7EB4FF;
+            case SLIDES -> 0xFFFFAE70;
+            case SHEET -> 0xFF54DCB2;
+            case BOOK -> 0xFFC79AFF;
+            case IMAGE -> 0xFF64D8F6;
+            case TEXT -> 0xFFB7C4DD;
+            default -> 0xFFF6D485;
+        };
+    }
+
+    private ImageView formatIcon(Format format) {
         Kind kind = switch (format) {
             case PDF -> Kind.PDF;
             case WORD -> Kind.WORD;
@@ -324,33 +360,11 @@ public final class MainActivity extends Activity {
             case SHEET -> Kind.SHEET;
             case BOOK -> Kind.BOOK;
             case IMAGE -> Kind.IMAGE;
-            default -> Kind.TEXT;
+            case TEXT -> Kind.TEXT;
+            default -> Kind.FOLDER;
         };
-        tile.addView(icon(kind, 25), new LinearLayout.LayoutParams(dp(25), dp(25)));
-        space(tile, 5);
-        TextView name = label(format.label, 12, INK, true);
-        name.setGravity(Gravity.CENTER);
-        tile.addView(name);
-        glassAction(tile, 13, false, () -> pickFile(format));
-        return tile;
-    }
-
-    private TextView mark(Format format) {
-        String mark = switch (format) {
-            case PDF -> "PDF";
-            case WORD -> "DOC";
-            case SHEET -> "XLS";
-            case SLIDES -> "PPT";
-            case IMAGE -> "IMG";
-            case BOOK -> "EPUB";
-            case TEXT -> "TXT";
-            case UNKNOWN -> "•";
-        };
-        TextView view = label(mark, mark.length() > 3 ? 9 : 10, format.ink, true);
-        view.setLetterSpacing(0.04f);
-        view.setGravity(Gravity.CENTER);
-        view.setBackground(shape(format.background, 10, 0));
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        ImageView view = icon(kind, 24);
+        view.setColorFilter(tint(format));
         return view;
     }
 
@@ -555,7 +569,7 @@ public final class MainActivity extends Activity {
         dock.setPadding(dp(7), dp(5), dp(7), dp(8));
         LinearLayout capsule = row();
         capsule.setPadding(dp(3), 0, dp(3), 0);
-        capsule.setBackground(glass(28, true));
+        capsule.setBackground(glass(28, false));
         capsule.setElevation(dp(5));
         boolean paged = sheetTabs == null && (isOffice() || document.count() > 1);
         if (paged) {
@@ -571,7 +585,7 @@ public final class MainActivity extends Activity {
         positionLabel.setSingleLine(true);
         positionLabel.setEllipsize(TextUtils.TruncateAt.END);
         if (paged) positionLabel.setOnClickListener(view -> showPageDialog());
-        capsule.addView(positionLabel, new LinearLayout.LayoutParams(dp(65), dp(48)));
+        capsule.addView(positionLabel, new LinearLayout.LayoutParams(dp(59), dp(48)));
 
         if (isSlides()) {
             playButton = iconButton(Kind.PLAY, "Play slideshow", this::toggleSlideshow);
@@ -596,11 +610,13 @@ public final class MainActivity extends Activity {
         } else {
             dock.addView(capsule);
         }
-        fitButton = iconButton(isSlides() ? Kind.ROTATE : Kind.FIT,
-                isSlides() ? "Rotate screen" : "Fit to width", isSlides() ? this::rotateScreen : this::toggleFit);
-        fitButton.setBackground(glass(26, false));
-        LinearLayout.LayoutParams fitSize = new LinearLayout.LayoutParams(dp(48), dp(48));
-        fitSize.leftMargin = dp(7);
+        fitButton = button("Fit", this::fitScreen);
+        fitButton.setContentDescription("Fit to screen");
+        fitButton.setCompoundDrawablesWithIntrinsicBounds(new FolioIcon(Kind.FIT, WHITE, dp(17)), null, null, null);
+        fitButton.setCompoundDrawablePadding(dp(5));
+        fitButton.setPadding(dp(12), 0, dp(12), 0);
+        LinearLayout.LayoutParams fitSize = new LinearLayout.LayoutParams(-2, dp(48));
+        fitSize.leftMargin = dp(9);
         dock.addView(fitButton, fitSize);
         if (isSlides()) {
             intervalButton = button("", this::showSlideInterval);
@@ -611,6 +627,8 @@ public final class MainActivity extends Activity {
             updateIntervalButton();
         }
         root.addView(dock, new LinearLayout.LayoutParams(-1, -2));
+        enter(dock, 65);
+        enter(viewport, 0);
 
         if (isOffice()) showOffice();
         else render();
@@ -655,6 +673,7 @@ public final class MainActivity extends Activity {
                     showError(info, "The document renderer stopped. Reopen the file to try again.");
                 });
         viewport.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        web.onTap = () -> { if (focused) setFocused(false); };
         updateControls();
     }
 
@@ -706,7 +725,7 @@ public final class MainActivity extends Activity {
     private void updateControls() {
         if (document == null || positionLabel == null) return;
         int count = pageCount();
-        float scale = pageView != null ? pageView.zoom() : web != null ? web.zoom() : 1f;
+        float scale = grid() ? gridScale : pageView != null ? pageView.zoom() : web != null ? web.zoom() : 1f;
         int selected = isOffice() ? officeRequested : position;
         enabled(priorButton, !navigationPending && count > 0 && selected > 0);
         enabled(nextButton, !navigationPending && selected + 1 < count);
@@ -718,7 +737,7 @@ public final class MainActivity extends Activity {
             positionLabel.setText(count > 0 ? getString(R.string.zoom_percent, Math.round(scale * 100)) : "");
         }
         boolean canZoom = count > 0 && (pageView != null || web != null);
-        enabled(smallerButton, canZoom && scale > 1.01f);
+        enabled(smallerButton, canZoom && scale > (grid() ? .101f : 1.01f));
         enabled(largerButton, canZoom && scale < 3.99f);
         if (fitButton != null) enabled(fitButton, isSlides() || canZoom);
         if (playButton != null) {
@@ -741,10 +760,32 @@ public final class MainActivity extends Activity {
     }
 
     private void showHtml(String html) {
-        ReaderWebView preview = new ReaderWebView(this, false, this::move, this::updateControls);
+        boolean sheet = grid();
+        gridScale = 1;
+        ReaderWebView preview = new ReaderWebView(this, sheet, sheet ? ignored -> {} : this::move, this::updateControls);
+        if (sheet) {
+            preview.getSettings().setSupportZoom(false);
+            preview.getSettings().setTextZoom(100);
+            preview.setWebChromeClient(new android.webkit.WebChromeClient() {
+                @Override public void onReceivedTitle(WebView view, String title) {
+                    if (view != web || title == null || !title.startsWith("grid:")) return;
+                    try {
+                        gridScale = Float.parseFloat(title.substring(5));
+                        updateControls();
+                    } catch (NumberFormatException ignored) { }
+                }
+            });
+        }
         web = preview;
         web.setBackgroundColor(WHITE);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                if (!sheet || view != web) return;
+                try (java.util.Scanner source = new java.util.Scanner(getResources().openRawResource(R.raw.grid), "UTF-8")) {
+                    view.evaluateJavascript(source.useDelimiter("\\A").next(), null);
+                }
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return true;
             }
@@ -771,11 +812,15 @@ public final class MainActivity extends Activity {
                 padding:0 18px;max-width:740px;overflow-wrap:anywhere}
                 h1,h2,h3{line-height:1.2} p{white-space:pre-wrap}
                 pre{white-space:pre-wrap;font:14px/1.6 monospace}
-                table{border-collapse:collapse;font-size:14px;max-width:100%;overflow-wrap:normal}
-                td,th{border:1px solid #e1e7ef;padding:7px 10px;min-width:42px;white-space:pre-wrap}
-                tr:nth-child(even){background:#f6f8fb} blockquote{margin-inline:12px}
-                </style></head><body>
-                """ + html + "</body></html>", "text/html", "UTF-8", null);
+                body.grid{margin:0;padding:0;max-width:none;text-size-adjust:none;-webkit-text-size-adjust:none}
+                table{border-collapse:collapse;font:14px/1.45 sans-serif;font-variant-numeric:tabular-nums;
+                    width:max-content;transform-origin:0 0;overflow-wrap:normal}
+                td{border:1px solid #e3e8f0;padding:10px 13px;min-width:44px;white-space:pre}
+                tr:nth-child(even){background:#f7f9fc}
+                tr:first-child{background:#e9effa;color:#253b60;font-weight:600}
+                blockquote{margin-inline:12px}
+                </style></head>
+                """ + (sheet ? "<body class=grid>" : "<body>") + html + "</body></html>", "text/html", "UTF-8", null);
     }
 
     private int pageCount() {
@@ -812,18 +857,40 @@ public final class MainActivity extends Activity {
         if (turnDirection == 0) return;
         page.setTranslationX(dp(19) * turnDirection);
         page.setAlpha(0.82f);
-        page.animate().translationX(0).alpha(1f).setDuration(165).start();
+        page.animate().translationX(0).alpha(1f).setDuration(230).setInterpolator(ease).start();
         turnDirection = 0;
     }
 
-    private void toggleFit() {
-        if (pageView != null) {
-            fitWidth = !fitWidth;
-            pageView.setFitWidth(fitWidth);
-            fitButton.setContentDescription(fitWidth ? "Fit whole page" : "Fit to width");
-        } else if (web != null) {
+    private boolean grid() {
+        return document != null && document.info().format() == Format.SHEET;
+    }
+
+    private void setFocused(boolean value) {
+        focused = value;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View child = root.getChildAt(i);
+            if (child == viewport) continue;
+            child.setVisibility(value ? View.GONE : View.VISIBLE);
+            if (!value) enter(child, 0);
+        }
+        getWindow().getDecorView().setSystemUiVisibility(value ?
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+        root.requestApplyInsets();
+    }
+
+    private void fitScreen() {
+        fitWidth = false;
+        if (pageView != null) pageView.setFitWidth(false);
+        else if (web != null) {
+            if (grid()) {
+                web.evaluateJavascript("window.gridZoom?.(0)", null);
+                return;
+            }
             if (web.zoom() > 1.01f) web.zoomBy(1f / web.zoom());
-            web.scrollTo(0, web.getScrollY());
+            if (isOffice()) web.evaluateJavascript("window.folioFit?.(true)", null);
+            web.scrollTo(0, isOffice() ? 0 : web.getScrollY());
+            if (isSlides()) setFocused(true);
         }
     }
 
@@ -831,10 +898,10 @@ public final class MainActivity extends Activity {
         if (pageView != null) {
             fitWidth = true;
             pageView.setFitWidth(true);
-            fitButton.setContentDescription("Fit whole page");
-        } else {
-            toggleFit();
-        }
+        } else if (web != null && isOffice()) {
+            if (web.zoom() > 1.01f) web.zoomBy(1f / web.zoom());
+            web.evaluateJavascript("window.folioFit?.(false)", null);
+        } else fitScreen();
     }
 
     private void rotateScreen() {
@@ -881,7 +948,7 @@ public final class MainActivity extends Activity {
     private void updateIntervalButton() {
         if (intervalButton == null) return;
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        intervalButton.setVisibility(landscape ? View.VISIBLE : View.GONE);
+        intervalButton.setVisibility(landscape && getResources().getConfiguration().screenWidthDp >= 430 ? View.VISIBLE : View.GONE);
         intervalButton.setText(getString(R.string.slide_interval_short, slideSeconds));
     }
 
@@ -946,7 +1013,8 @@ public final class MainActivity extends Activity {
     }
 
     private void resize(float factor) {
-        if (pageView != null) pageView.zoomBy(factor);
+        if (web != null && grid()) web.evaluateJavascript("window.gridZoom?.(" + factor + ")", null);
+        else if (pageView != null) pageView.zoomBy(factor);
         else if (web != null) {
             float scale = web.zoom();
             float target = Math.max(1f, Math.min(4f, scale * factor));
@@ -973,18 +1041,20 @@ public final class MainActivity extends Activity {
 
     private void header(String title, boolean fileActions) {
         LinearLayout bar = row();
-        bar.setPadding(dp(13), dp(3), dp(13), dp(5));
+        bar.setPadding(dp(4), dp(4), dp(4), dp(4));
         ImageView back = iconButton(Kind.BACK, "Back to library", this::showHome);
-        back.setBackground(glass(26, false));
+
         bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView name = label(title, 16, INK, true);
+        TextView name = label(title, 14, INK, true);
         name.setSingleLine();
-        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        name.setPadding(dp(10), 0, dp(10), 0);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(dp(4), 0, dp(4), 0);
         bar.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
         if (fileActions) {
+            if (isSlides()) bar.addView(iconButton(Kind.ROTATE, "Rotate screen", this::rotateScreen),
+                    new LinearLayout.LayoutParams(dp(48), dp(48)));
             ImageView more = iconButton(Kind.MORE, "File options", null);
-            more.setBackground(glass(26, false));
+
             more.setOnClickListener(this::showFileMenu);
             bar.addView(more, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
@@ -1068,7 +1138,7 @@ public final class MainActivity extends Activity {
     private void createRoot() {
         root = column();
         GradientDrawable backdrop = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xFF263465, SURFACE, 0xFF161F49});
+                new int[]{0xFF141D30, SURFACE, 0xFF0D111A});
         root.setBackground(backdrop);
         setContentView(root);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -1103,7 +1173,10 @@ public final class MainActivity extends Activity {
         view.setText(text);
         view.setTextSize(size);
         view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTypeface(getResources().getFont(R.font.manrope));
+        view.setFontVariationSettings(bold ? (size >= 18 ? "'wght' 740" : "'wght' 630") : "'wght' 480");
+        view.setIncludeFontPadding(false);
+        view.setLetterSpacing(size >= 18 ? -0.035f : -0.008f);
         return view;
     }
 
@@ -1152,17 +1225,27 @@ public final class MainActivity extends Activity {
     private void glassAction(View view, int radius, boolean highlighted, Runnable action) {
         view.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x42C8D8FF),
                 glass(radius, highlighted), shape(WHITE, radius, 0)));
+        android.animation.StateListAnimator press = new android.animation.StateListAnimator();
+        for (boolean down : new boolean[]{true, false}) {
+            float scale = down ? .96f : 1f;
+            press.addState(new int[]{down ? android.R.attr.state_pressed : -android.R.attr.state_pressed},
+                    android.animation.ObjectAnimator.ofPropertyValuesHolder(view,
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, scale),
+                        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, scale))
+                        .setDuration(down ? 90 : 190));
+        }
+        view.setStateListAnimator(press);
         view.setFocusable(true);
         view.setOnClickListener(ignored -> action.run());
     }
 
     private GradientDrawable glass(int radius, boolean highlighted) {
         int[] stops = highlighted
-                ? new int[]{0xB77D99EA, 0x9A384F99, 0xC54A5C9F}
-                : new int[]{0x806F80C1, 0x60505C9B, 0x90434B83};
-        GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, stops);
+                ? new int[]{0xFF357BE8, 0xFF5258D9}
+                : new int[]{0xED202838, 0xF0161C29};
+        GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TL_BR, stops);
         glass.setCornerRadius(dp(radius));
-        glass.setStroke(dp(1), highlighted ? 0xB5BBCDFF : LINE);
+        glass.setStroke(1, highlighted ? 0x55FFFFFF : LINE);
         return glass;
     }
 
@@ -1244,6 +1327,7 @@ public final class MainActivity extends Activity {
     }
 
     private void discardReader() {
+        if (focused) setFocused(false);
         stopSlideshow();
         fitWidth = false;
         navigationPending = false;

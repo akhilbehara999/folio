@@ -1,5 +1,5 @@
 :root {
-  background: #121937;
+  background: #080B11;
   color: #17243a;
   font-family: system-ui, sans-serif;
 }
@@ -9,9 +9,10 @@ body {
 #surface {
   box-sizing: border-box;
   min-height: 100dvh;
-  padding: 12px;
+  padding: 6px;
 }
 .slides #surface {
+  padding: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;

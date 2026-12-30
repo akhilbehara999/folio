@@ -12,9 +12,9 @@ function animateTurn(element, direction) {
     if (!direction || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     element.getAnimations().forEach(animation => animation.cancel());
     element.animate([
-        { opacity: 0.8, translate: `${16 * direction}px 0` },
+        { opacity: 0.8, translate: `${24 * direction}px 0` },
         { opacity: 1, translate: '0 0' },
-    ], { duration: 155, easing: 'ease-out' });
+    ], { duration: 235, easing: 'cubic-bezier(.2,.8,.2,1)' });
 }
 
 function reportError(message) {
@@ -54,10 +54,13 @@ async function word(buffer) {
 
     let current = null;
     let currentIndex = -1;
+    let whole = false;
+    window.folioFit = value => { whole = value; fitPage(); window.scrollTo(0, 0); };
     function fitPage() {
         if (!current) return;
         const width = current.offsetWidth;
-        const scale = Math.min(1, frame.clientWidth / Math.max(1, width));
+        const scale = Math.min(frame.clientWidth / Math.max(1, width),
+            whole ? (document.documentElement.clientHeight - 12) / Math.max(1, current.offsetHeight) : Infinity);
         paper.style.setProperty('--paper-scale', scale);
         paper.style.setProperty('--paper-left', `${Math.max(0, (frame.clientWidth - width * scale) / 2)}px`);
         frame.style.height = `${Math.ceil(current.offsetHeight * scale)}px`;
@@ -99,7 +102,7 @@ async function slides(buffer) {
     await viewer.open(buffer, { renderMode: 'slide' });
     if (!viewer.slideCount) throw new Error('Empty presentation');
     function fitSlide() {
-        const available = Math.max(1, document.documentElement.clientHeight - 24);
+        const available = Math.max(1, document.documentElement.clientHeight);
         deck.style.maxWidth = `${Math.floor(available * viewer.slideWidth / Math.max(1, viewer.slideHeight))}px`;
     }
     fitSlide();

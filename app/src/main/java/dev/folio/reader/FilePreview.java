@@ -20,8 +20,8 @@ import java.util.zip.ZipFile;
 
 final class FilePreview {
     private static final int MAX_PART = 4 * 1024 * 1024;
-    private static final int MAX_TABLE_ROWS = 500;
-    private static final int MAX_TABLE_COLUMNS = 50;
+    private static final int MAX_TABLE_ROWS = 10000;
+    private static final int MAX_TABLE_COLUMNS = 256;
     private static final int MAX_SECTIONS = 100;
     private static final int MAX_PREVIEW_CHARACTERS = 8 * 1024 * 1024;
 
@@ -89,6 +89,7 @@ final class FilePreview {
                 ? '\t' : ',';
         String source = decode(read(input));
         List<List<String>> rows = new ArrayList<>();
+        int cellCount = 0;
         List<String> row = new ArrayList<>();
         StringBuilder field = new StringBuilder();
         boolean quoted = false;
@@ -111,9 +112,10 @@ final class FilePreview {
                 pendingField = false;
                 if (c == separator) continue;
                 if (c == '\r' && i + 1 < source.length() && source.charAt(i + 1) == '\n') i++;
+                cellCount += row.size();
                 rows.add(row);
                 row = new ArrayList<>();
-                if (rows.size() == MAX_TABLE_ROWS) {
+                if (rows.size() == MAX_TABLE_ROWS || cellCount >= 200000) {
                     truncated |= i + 1 < source.length();
                     return new Page("Table", table(rows, truncated));
                 }
@@ -141,6 +143,7 @@ final class FilePreview {
     }
 
     private static List<Page> workbook(ZipFile zip) throws Exception {
+        List<String> formats = numberFormats(zip);
         Map<String, String> links = relationships(zip, "xl/_rels/workbook.xml.rels", "xl/workbook.xml");
         List<String> shared = new ArrayList<>();
         if (zip.getEntry("xl/sharedStrings.xml") != null) {
@@ -162,7 +165,7 @@ final class FilePreview {
             String name = attribute(xml, "name");
             String path = links.get(attribute(xml, "id"));
             if (path == null || zip.getEntry(path) == null) continue;
-            String html = sheet(parser(zip, path), shared);
+            String html = sheet(parser(zip, path), shared, formats);
             if (pages.size() >= MAX_SECTIONS - 1 || total + html.length() > MAX_PREVIEW_CHARACTERS) {
                 addLimitPage(pages);
                 break;
@@ -173,11 +176,50 @@ final class FilePreview {
         return pages;
     }
 
-    private static String sheet(XmlPullParser xml, List<String> shared) throws Exception {
+    private static List<String> numberFormats(ZipFile zip) throws Exception {
+        List<String> styles = new ArrayList<>();
+        if (zip.getEntry("xl/styles.xml") == null) return styles;
+        Map<String, String> custom = new HashMap<>();
+        XmlPullParser xml = parser(zip, "xl/styles.xml");
+        boolean cells = false;
+        for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
+            if (event == XmlPullParser.START_TAG) {
+                String name = xml.getName();
+                if ("cellXfs".equals(name)) cells = true;
+                if ("numFmt".equals(name)) custom.put(attribute(xml, "numFmtId"), attribute(xml, "formatCode"));
+                if (cells && "xf".equals(name)) styles.add(custom.get(attribute(xml, "numFmtId")));
+            } else if (event == XmlPullParser.END_TAG && "cellXfs".equals(xml.getName())) cells = false;
+        }
+        return styles;
+    }
+
+    private static String number(String value, String style, List<String> formats) {
+        try {
+            java.math.BigDecimal n = new java.math.BigDecimal(value);
+            if (Math.abs((long)n.scale()) > 256) return value;
+            if (style != null) {
+                int index = Integer.parseInt(style);
+                String pattern = index >= 0 && index < formats.size() ? formats.get(index) : null;
+                if (pattern != null && pattern.matches("0{2,64}") && n.stripTrailingZeros().scale() <= 0) {
+                    String digits = n.abs().toBigIntegerExact().toString();
+                    return (n.signum() < 0 ? "-" : "") +
+                            pattern.substring(0, Math.max(0, pattern.length() - digits.length())) + digits;
+                }
+            }
+            return value.indexOf('E') >= 0 || value.indexOf('e') >= 0 ? n.toPlainString() : value;
+        } catch (NumberFormatException ignored) {
+            return value;
+        }
+    }
+
+    private static String sheet(XmlPullParser xml, List<String> shared, List<String> formats) throws Exception {
         List<List<String>> rows = new ArrayList<>();
+        int cellCount = 0;
         List<String> row = new ArrayList<>();
         StringBuilder value = new StringBuilder();
         String type = "";
+        String style = null;
+        String formula = "";
         int column = 0;
         boolean truncated = false;
         for (int event = xml.getEventType(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
@@ -186,8 +228,11 @@ final class FilePreview {
                     case "c" -> {
                         column = column(attribute(xml, "r"), row.size());
                         type = attribute(xml, "t");
+                        style = attribute(xml, "s");
+                        formula = "";
                         value.setLength(0);
                     }
+                    case "f" -> formula = xml.nextText();
                     case "v", "t" -> value.append(xml.nextText());
                     default -> { }
                 }
@@ -195,15 +240,20 @@ final class FilePreview {
                 if ("c".equals(xml.getName())) {
                     if (column < MAX_TABLE_COLUMNS) {
                         while (row.size() <= column) row.add("");
-                        row.set(column, cell(value.toString(), type, shared));
+                        String text = cell(value.toString(), type, shared);
+                        if (value.length() == 0 && !formula.isEmpty()) text = "=" + formula;
+                        else if ((type == null || "n".equals(type)) && !text.isEmpty() && text.length() < 128)
+                            text = number(text, style, formats);
+                        row.set(column, text);
                     } else {
                         truncated = true;
                     }
                 } else if ("row".equals(xml.getName())) {
-                    if (rows.size() == MAX_TABLE_ROWS) {
+                    if (rows.size() == MAX_TABLE_ROWS || cellCount >= 200000) {
                         truncated = true;
                         break;
                     }
+                    cellCount += row.size();
                     rows.add(row);
                     row = new ArrayList<>();
                 }
@@ -373,7 +423,7 @@ final class FilePreview {
         }
         html.append("</tbody></table>");
         if (sizeLimited) html.append("<p>The remaining cells exceed the preview size limit.</p>");
-        else if (truncated) html.append("<p>The table preview is limited to 500 rows and 50 columns.</p>");
+        else if (truncated) html.append("<p>The table preview is limited to 10,000 rows, 256 columns or 200,000 cells.</p>");
         return html.toString();
     }
 

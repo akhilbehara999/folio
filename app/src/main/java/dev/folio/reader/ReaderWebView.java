@@ -15,10 +15,18 @@ final class ReaderWebView extends WebView {
     private final Runnable zoomChanged;
     private final float baseline;
     private float currentScale;
+    Runnable onTap;
+    private final android.view.GestureDetector taps;
 
     @SuppressLint("SetJavaScriptEnabled")
     ReaderWebView(Context context, boolean scripting, IntConsumer paginate, Runnable zoomChanged) {
         super(context);
+        taps = new android.view.GestureDetector(context, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                if (onTap != null) onTap.run();
+                return true;
+            }
+        });
         this.paginate = paginate;
         this.zoomChanged = zoomChanged;
         baseline = getResources().getDisplayMetrics().density;
@@ -44,6 +52,7 @@ final class ReaderWebView extends WebView {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (onTap != null) taps.onTouchEvent(event);
         boolean fitted = zoom() < 1.02f && !canScrollHorizontally(-1) && !canScrollHorizontally(1);
         int direction = swipe.track(event, fitted);
         if (direction == 0) return super.onTouchEvent(event);
