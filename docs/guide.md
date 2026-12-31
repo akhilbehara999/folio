@@ -39,7 +39,7 @@ The home screen includes recent file sizes when available and progress for unfin
 
 ## File tools
 
-The **Files** tab creates new copies on your device. Use **Home → Browse files** to read an existing document, and **Saved → Private copies** for password-protected storage.
+The **Files** tab creates new copies on your device. Use **Home → Browse files** to read an existing document, and **Saved → Private copies** for PIN-protected storage.
 
 | Tool | Inputs | Output |
 | --- | --- | --- |
@@ -57,12 +57,26 @@ PDF compression flattens text, forms, links and signatures. Keep the original fo
 
 Inputs are limited to 160 MiB. Image outputs support up to 16 megapixels, subject to available memory. PDF-to-image exports use up to 200 dpi, 10 megapixels and a 6,000 px long edge per page. PDF compression accepts up to 1,500 pages. Document optimization accepts up to 10,000 entries and 400 MiB of expanded data.
 
+## Batch processing
+
+Choose **Files → Batch processing**, pick a mode and add files. Remove individual inputs with **×**. Use **Choose folder and start** to grant access to a destination. Stay in the tool until the report appears. Each input is processed separately. Stop after the current output to keep completed results. A skipped input does not prevent later files from processing.
+
+Resize uses a common percentage. Conversion produces one PDF per image or one image per PDF page. The format and compression limits above also apply to batches.
+
+## Notes
+
+Choose **Files → Notes → New note**. Start typing to save on this device. Scroll the bottom toolbar to insert blocks after the active one. Use **⋮** beside a block to change style, reorder or delete. Undo a deletion before the next structural change. Tap **Done** to save and close. Notes support up to 1,000 blocks and 12 MiB of encoded data.
+
+Regular notes are stored locally in folio, outside the encrypted vault. Search their titles and text in **Notes**. Each note menu offers pinning, Markdown export, deletion and two privacy options. **Copy to private** keeps an independent local version. **Move to private** deletes the local version after the encrypted copy is saved. These copies do not sync.
+
+Use **New private note** or the pencil in **Private copies** to start encrypted. Tap a private note to edit it. Export creates readable Markdown outside the vault. Uninstalling folio or clearing its storage deletes local and private notes.
+
 ## Private copies
 
-1. Go to **Saved → Private copies**, create a password of at least eight characters and confirm it.
-2. Write a custom recovery question. Choose a separate, private answer of at least eight characters and enter it twice. Anyone who knows it can reset your password. Avoid public information such as birthdays. The question is visible from the recovery screen. Answers ignore capitalization and surrounding spaces.
-3. Unlock with your password and tap **Add**. Choose one or more files, up to 12 MiB each. The originals stay in their current locations.
-4. Tap a file to open a private preview. Use **Back** to return to the vault. The top lock closes it immediately. Password settings are in the top **⋮** menu.
+1. Go to **Saved → Private copies**, create a four-digit PIN and confirm it.
+2. Write a custom recovery question. Choose a separate, private answer of at least eight characters and enter it twice. Anyone who knows it can reset your PIN. Avoid public information such as birthdays. The question is visible from the recovery screen. Answers ignore capitalization and surrounding spaces.
+3. Unlock with your PIN and tap **Add**. Choose one or more files, up to 12 MiB each. The originals stay in their current locations.
+4. Tap a file to open a private preview. Use **Back** to return to the vault. The top lock closes it immediately. PIN settings are in the top **⋮** menu.
 
 The search field filters private filenames and formats. Use **Starred**, **Images** or **Docs** to narrow the list. Tap the sort icon to order by newest, name or size.
 
@@ -70,11 +84,13 @@ Long-press a row or use its **⋮** menu. **Rename** changes the encrypted filen
 
 Private previews support common images, PDFs, text, Word, PowerPoint, spreadsheets and EPUB. For formats without a preview, export a copy to use another app. Private previews have their own viewer and do not save reading progress, history or tabs.
 
-Use **Forgot password?** and answer your question to choose a new password. This preserves access to your existing files. Repeated incorrect attempts trigger a cooldown. If both secrets are lost, the files cannot be recovered. Keep backups outside folio. Clearing app data, losing the device key or uninstalling folio can make recovery impossible.
+Use **Forgot PIN?** and answer your question to choose a new PIN. This preserves access to your existing files. Repeated incorrect attempts trigger a cooldown. If both secrets are lost, the files cannot be recovered. Keep backups outside folio. Clearing app data, losing the device key or uninstalling folio can make recovery impossible.
 
-**Upgrading from older versions** — Set up the new password first. Under **Earlier copies**, each import needs the original Android biometric authorization once. These old files never stored their filenames. Supply the original extension when exporting them. If the old key has been invalidated, use the original documents. New copies need no fingerprint.
+**Upgrading from password access** — Unlock with your previous password and set a PIN. A PIN has fewer combinations than a long password. Avoid predictable numbers and keep a strong recovery answer.
 
-The vault encrypts file names and contents with AES-GCM. The password and recovery answer each unlock the same random data key through independent salted PBKDF2 envelopes protected by Android Keystore. The vault locks in the background except during an active file picker, which has a two-minute timeout.
+**Upgrading from biometric access** — Set up the new PIN first. Under **Earlier copies**, each import needs the original Android biometric authorization once. These old files never stored their filenames. Supply the original extension when exporting them. If the old key has been invalidated, use the original documents. New copies need no fingerprint.
+
+The vault encrypts file names and contents with AES-GCM. The PIN and recovery answer each unlock the same random data key through independent salted PBKDF2 envelopes protected by Android Keystore. The vault locks in the background except during an active file picker, which has a two-minute timeout.
 
 ## Search and appearance
 

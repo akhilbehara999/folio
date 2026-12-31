@@ -11,6 +11,8 @@
         android:label="@string/app_name"
         android:theme="@style/FolioTheme">
         <activity android:name=".VaultActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".NotesActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".BatchActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".FileToolActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
             <intent-filter>

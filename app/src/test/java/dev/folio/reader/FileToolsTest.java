@@ -31,6 +31,37 @@ public class FileToolsTest {
         return file;
     }
 
+    @Test public void batchSelectionAndScale()throws Exception{
+        var first=android.net.Uri.parse("content://demo/1");
+        var second=android.net.Uri.parse("content://demo/2");
+        var clip=android.content.ClipData.newRawUri("files",first);
+        clip.addItem(new android.content.ClipData.Item(second));
+        var data=new android.content.Intent().setData(first);
+        data.setClipData(clip);
+        assertEquals(Arrays.asList(first,second),BatchActivity.uris(data));
+        for(var item:BatchActivity.uris(data)){
+            File raw=picture(Bitmap.CompressFormat.PNG),out=dir.newFile();
+            BatchActivity.convert(inspect(raw,"in.png",RESIZE),RESIZE,"png",50,90,0,out);
+            Bitmap b=BitmapFactory.decodeFile(out.getPath());
+            assertEquals(192,b.getWidth());assertEquals(128,b.getHeight());b.recycle();
+        }
+    }
+
+    @Test public void noteRoundTrip()throws Exception{
+        Note n=new Note();
+        n.title="Résumé";
+        n.blocks.get(0).text="Paragraph";
+        n.blocks.add(new Note.Block(Note.Style.Task,"Ship",true));
+        n.blocks.add(new Note.Block(Note.Style.Quote,"Two\nlines",false));
+        File file=dir.newFile();n.write(file);
+        assertEquals(n.markdown(),Note.read(file).markdown());
+        n.title="Revision";n.write(file);
+        String md=Note.read(file).markdown();
+        assertTrue(md.startsWith("# Revision"));
+        assertTrue(md.contains("- [x] Ship"));
+        assertTrue(md.contains("> Two\n> lines"));
+    }
+
     @Test public void compactJsonWithoutChangingValues()throws Exception{
         File raw=dir.newFile(),result=dir.newFile();
         String value="{ \"id\" : 1234567890123456789, \"name\" : \"One  Two\" }";

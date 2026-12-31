@@ -96,10 +96,16 @@ final class VaultStore {
             Files.move(temp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }finally{temp.delete();}
     }
+    boolean usesPin()throws Exception{return configured()&&read().password.startsWith("pin:");}
+    private static String pinEnvelope(byte[] key,char[] pin)throws Exception{
+        if(pin.length!=4)throw new IllegalArgumentException("Enter four digits");
+        for(char c:pin)if(c<'0'||c>'9')throw new IllegalArgumentException("Digits only");
+        return "pin:"+wrap(key,pin,"password");
+    }
     void create(char[] password,String question,char[] answer)throws Exception{
         byte[] key=random(32);
         try{
-            Access a=new Access(question,wrap(key,password,"password"),wrap(key,answer,"recovery"));
+            Access a=new Access(question,pinEnvelope(key,password),wrap(key,answer,"recovery"));
             synchronized(VaultStore.class){
                 if(configured())throw new IOException();
                 save(a);
@@ -109,20 +115,26 @@ final class VaultStore {
     String question()throws Exception{return read().question;}
     byte[] unlock(char[] secret,boolean reset)throws Exception{
         Access a=read();
-        String[] parts=(reset?a.recovery:a.password).split("[.]");
+        String[] parts=(reset?a.recovery:a.password.replaceFirst("^pin:","")).split("[.]");
         Base64.Decoder dec=Base64.getDecoder();
         return unseal(derive(secret,dec.decode(parts[0])),reset?"recovery":"password",dec.decode(parts[1]));
     }
     void changePassword(byte[] key,char[] password)throws Exception{
         Access a=read();
-        save(new Access(a.question,wrap(key,password,"password"),a.recovery));
+        save(new Access(a.question,pinEnvelope(key,password),a.recovery));
     }
     record Entry(File file,String title){
         long bytes(){return Math.max(0,file.length()-58-title.getBytes(StandardCharsets.UTF_8).length);}
     }
     File add(byte[] key,String name,byte[] bytes)throws Exception{
+        return write(key,new File(dir,UUID.randomUUID()+".private"),name,bytes);
+    }
+    File update(byte[] key,File file,String name,byte[] bytes)throws Exception{
+        checkEntry(file);
+        return write(key,file,name,bytes);
+    }
+    private File write(byte[] key,File f,String name,byte[] bytes)throws Exception{
         if(bytes.length>LIMIT)throw new IOException();
-        File f=new File(dir,UUID.randomUUID()+".private");
         byte[] title=seal(aes(key),"name:"+f.getName(),name.getBytes(StandardCharsets.UTF_8));
         if(title.length>4096)throw new IOException();
         atomic(f,new byte[]{(byte)(title.length>>8),(byte)title.length},title,seal(aes(key),f.getName(),bytes));

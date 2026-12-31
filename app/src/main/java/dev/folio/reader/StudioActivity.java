@@ -122,4 +122,27 @@ abstract class StudioActivity extends Activity {
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     String size(long n){return android.text.format.Formatter.formatFileSize(this,n);}
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+    void choices(String[] labels,int selected,java.util.function.IntConsumer change){
+        LinearLayout row=new LinearLayout(this);
+        add(row,50);
+        for(int i=0;i<labels.length;i++){
+            int index=i;
+            TextView chip=label(labels[i],14,ink,true);
+            chip.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);
+            if(i>0)params.leftMargin=dp(6);
+            row.addView(chip,params);
+            chip.setBackground(round(i==selected?0xff3864da:card,18));
+            chip.setTextColor(i==selected?Color.WHITE:ink);
+            chip.setOnClickListener(v->{
+                for(int j=0;j<row.getChildCount();j++){
+                    TextView item=(TextView)row.getChildAt(j);
+                    item.setBackground(round(index==j?0xff3864da:card,18));
+                    item.setTextColor(index==j?Color.WHITE:ink);
+                }
+                change.accept(index);
+            });
+        }
+    }
+
 }

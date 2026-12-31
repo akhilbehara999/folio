@@ -51,16 +51,50 @@ public class VaultFlowTest {
         try(var c=Robolectric.buildActivity(TestScreen.class).setup()){
             root=c.get().getWindow().getDecorView();
             assertTrue((c.get().getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0);
-            click("Continue","initial-pass","initial-pass");
+            click("Continue","0931","0931");
             click("Set up private copies","Where was it?","The Skylight","the skylight");
-            click("Forgot password?");
+            click("Forgot PIN?");
             click("Verify answer","THE SKYLIGHT");
-            click("Save password","changed-pass","changed-pass");
-            click("Unlock","changed-pass");
+            click("Save PIN","0526","0526");
+            click("Unlock","0526");
             manage(c.get());
+            description("New private note").performClick();
+            var modal=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            View page=modal.getWindow().getDecorView();
+            assertTrue((modal.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0);
+            List<EditText> fields=new ArrayList<>();
+            find(page,"absent",fields);
+            fields.get(0).setText("Journal");
+            fields.get(1).setText("Private draft");
+            find(page,"+ Task",new ArrayList<>()).performClick();
+            find(page,"Done",new ArrayList<>()).performClick();
+            ((View)description("Options for Journal.folio-note").getParent()).performClick();
+            for(int i=0;i<300;i++){
+                shadowOf(Looper.getMainLooper()).idle();
+                page=org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+                if(find(page,"Private draft",new ArrayList<>())!=null)break;
+                Thread.sleep(15);
+            }
+            assertNotNull(find(page,"Private draft",new ArrayList<>()));
+            find(page,"Done",new ArrayList<>()).performClick();
+            description("Lock now").performClick();
+            Note sample=new Note();
+            sample.title="Local project";
+            File source=Note.file(c.get(),UUID.randomUUID().toString());
+            sample.write(source);
+            c.get().getIntent().putExtra("noteId",source.getName());
+            click("Unlock","0526");
+            description("Options for Local project.folio-note");
+            assertTrue(source.isFile());
+            description("Lock now").performClick();
+            sample.title="Move project";sample.write(source);
+            c.get().getIntent().putExtra("noteId",source.getName()).putExtra("moveNote",true);
+            click("Unlock","0526");
+            description("Options for Move project.folio-note");
+            assertFalse(source.exists());
             description("Lock now").performClick();
             shot(c.get(),"unlock");
-            assertNotNull(find(root,"Forgot password?",new ArrayList<>()));
+            assertNotNull(find(root,"Forgot PIN?",new ArrayList<>()));
         }
     }
     private View description(String name)throws Exception{

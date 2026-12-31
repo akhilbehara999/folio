@@ -13,10 +13,35 @@ import static org.junit.Assert.*;
 public class VaultStoreTest {
     @Rule public TemporaryFolder dir=new TemporaryFolder();
 
+    @Test public void migrateExistingPasswordWithoutRewritingFile()throws Exception{
+        var device=KeyGenerator.getInstance("AES").generateKey();
+        var store=new VaultStore(dir.getRoot(),device);
+        byte[] key=new byte[32];
+        new java.security.SecureRandom().nextBytes(key);
+        // Generate a v1.3 access record with the original unprefixed password field.
+        var wrap=VaultStore.class.getDeclaredMethod("wrap",byte[].class,char[].class,String.class);
+        wrap.setAccessible(true);
+        var type=Class.forName("dev.folio.reader.VaultStore$Access");
+        var constructor=type.getDeclaredConstructor(String.class,String.class,String.class);
+        constructor.setAccessible(true);
+        var save=VaultStore.class.getDeclaredMethod("save",type);
+        save.setAccessible(true);
+        save.invoke(store,constructor.newInstance("Where?",wrap.invoke(null,key,"old password".toCharArray(),"password"),
+            wrap.invoke(null,key,"the seaside".toCharArray(),"recovery")));
+        File file=store.add(key,"record.txt","existing".getBytes(StandardCharsets.UTF_8));
+        assertFalse(store.usesPin());
+        store.changePassword(store.unlock("old password".toCharArray(),false),"0028".toCharArray());
+        assertTrue(store.usesPin());
+        assertArrayEquals(key,store.unlock("the seaside".toCharArray(),true));
+        assertEquals("existing",new String(store.export(store.unlock("0028".toCharArray(),false),file),StandardCharsets.UTF_8));
+    }
+
     @Test public void recoveryKeepsEncryptedCopy()throws Exception{
         var device=KeyGenerator.getInstance("AES").generateKey();
         var store=new VaultStore(dir.getRoot(),device);
-        String pass="independent password",answer="blue library staircase";
+        String pass="0123",answer="blue library staircase";
+        assertThrows(IllegalArgumentException.class,()->store.create("123".toCharArray(),"q",answer.toCharArray()));
+        assertThrows(IllegalArgumentException.class,()->store.create("abcd".toCharArray(),"q",answer.toCharArray()));
         store.create(pass.toCharArray(),"Where did we meet?",answer.toCharArray());
         byte[] key=store.unlock(pass.toCharArray(),false);
         byte[] data="Confidential contents".getBytes(StandardCharsets.UTF_8);
@@ -32,9 +57,9 @@ public class VaultStoreTest {
         assertThrows(GeneralSecurityException.class,()->reopened.unlock("wrong answer".toCharArray(),true));
         byte[] recovered=reopened.unlock(answer.toCharArray(),true);
         assertArrayEquals(key,recovered);
-        reopened.changePassword(recovered,"a brand new secret".toCharArray());
+        reopened.changePassword(recovered,"5903".toCharArray());
         assertThrows(GeneralSecurityException.class,()->reopened.unlock(pass.toCharArray(),false));
-        byte[] active=reopened.unlock("a brand new secret".toCharArray(),false);
+        byte[] active=reopened.unlock("5903".toCharArray(),false);
         assertArrayEquals(ciphertext,Files.readAllBytes(copy.toPath()));
         assertEquals("Trip plan.pdf",reopened.entries(active).get(0).title());
         assertArrayEquals(data,reopened.export(active,copy));

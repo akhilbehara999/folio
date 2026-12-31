@@ -37,6 +37,22 @@ public class ToolFlowTest {
         }
         throw new AssertionError("Missing "+label);
     }
+    @Test public void localNotesEditor()throws Exception{
+        try(var c=Robolectric.buildActivity(NotesActivity.class).setup()){
+            View root=c.get().getWindow().getDecorView();
+            await(root,"＋  New note").performClick();
+            var dialog=org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            View page=dialog.getWindow().getDecorView();
+            await(page,"+ Task").performClick();
+            var checks=new java.util.ArrayList<View>();
+            page.findViewsWithText(checks,"Completed",View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            assertEquals(1,checks.size());
+            ((CheckBox)checks.get(0)).setChecked(true);
+            await(page,"Done").performClick();
+            await(root,"Untitled");
+            assertTrue(Note.read(Note.dir(c.get()).listFiles()[0]).blocks.get(1).checked);
+        }
+    }
     @Test public void resizeSaveThroughAndroidPicker()throws Exception{
         var app=RuntimeEnvironment.getApplication();
         ShadowContentResolver.registerProviderInternal("test.files",new OpenTest.Files());

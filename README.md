@@ -9,43 +9,34 @@
   Open PDFs, present slides and explore spreadsheets on your phone.
 </p>
 <p align="center">
-  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.3.0/folio-1.3.0.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.3.0">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.4.0/folio-1.4.0.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.4.0">Release notes</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">Reader guide</a>
 </p>
 
-## Install 1.3.0
+## Install 1.4.0
 
 | Your device | Download |
 | --- | --- |
-| First install or upgrading from a release APK | [folio-1.3.0.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.3.0/folio-1.3.0.apk?raw=true) |
-| Already using the 0.6 test build or an update APK | [folio-1.3.0-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.3.0/folio-1.3.0-update.apk?raw=true) |
+| First install or upgrading from a release APK | [folio-1.4.0.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.4.0/folio-1.4.0.apk?raw=true) |
+| Already using the 0.6 test build or an update APK | [folio-1.4.0-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.4.0/folio-1.4.0-update.apk?raw=true) |
 
 Open the downloaded file and choose **Install** or **Update**. Both APKs have the same features. The update APK uses the earlier test certificate for compatibility.
 
 > If Android reports a signature conflict, try the other APK. Uninstalling can permanently erase encrypted private copies. Export them first.
 
-## New in 1.3.0
+## New in 1.4.0
 
-<p align="center">
-  <img src="docs/unlock.png" width="260" alt="Unlock private copies with a password">
-  &nbsp;&nbsp;
-  <img src="docs/private-copies.png" width="260" alt="Private library with search, file filters and controls">
-</p>
+- **Files → Notes** gives you a searchable notebook with headings, tasks, lists, quotes, code and dividers. Move blocks, pin a note or export Markdown.
+- **Files → Batch processing** resizes, compresses or converts several files in one run. Choose a destination folder and review results for each file.
+- **Saved → Private copies** now uses a four-digit PIN. Unlock once with your previous password to choose a PIN. Keep the recovery answer secret.
+- Write a private note directly, or use **Copy to private** to keep both versions. **Move to private** removes the local note after encryption succeeds.
 
-<p align="center"><sub>Android test screens with sample files</sub></p>
-
-**Saved → Private copies** now opens a file library. Unlock it, tap **Add** to import one or more files, and tap a file to view it privately. Search inside the vault, filter by type or star, and sort by name, size or recency.
-
-- Long-press a file or tap **⋮** to open, star, rename, export, inspect or delete it.
-- The lock in the top bar closes the vault immediately. The menu beside it opens password and storage settings.
-- Private previews stay out of the regular file history, tabs and search. Exporting creates an unencrypted file at your chosen location.
-
-[Vault guide and recovery](docs/guide.md#private-copies)
+[Notes and batch guide](docs/guide.md#notes) · [Vault recovery](docs/guide.md#private-copies)
 
 ## File tools
 
-Open **Files** for three tools that work on your device. Preview the result and save a separate copy. Find encrypted copies under **Saved → Private copies**.
+Open **Files** for notes and file tools that work on your device. Preview the result and save a separate copy. Find encrypted copies under **Saved → Private copies**.
 
 | Tool | What you can do |
 | --- | --- |

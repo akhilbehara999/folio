@@ -338,6 +338,8 @@ public final class MainActivity extends Activity {
         List<Recent> recent = history();
         if (tab == 2) recent.removeIf(f -> !saved(f.uri()));
         if (tab == 1) {
+            toolCard(content,"Notes",Kind.PENCIL,0xffba60,"Write, organize and protect your notes");
+            toolCard(content,"Batch processing",Kind.TOOLS,0x50bffc,"Resize, compress or convert several files");
             toolCard(content, FileTools.RESIZE, Kind.RESIZE, 0x498eff,
                     "Set pixel dimensions or scale by percentage");
             toolCard(content, FileTools.COMPRESS, Kind.COMPRESS, 0x24c9a1,
@@ -348,7 +350,7 @@ public final class MainActivity extends Activity {
             content.addView(label("Processed on this device. Your originals stay unchanged.",13,MUTED,false));
         }
         if (tab == 2) {
-            toolCard(content,"Private copies", Kind.LOCK,0x899aff,"Password-protected files on this device");
+            toolCard(content,"Private copies", Kind.LOCK,0x899aff,"PIN-protected files on this device");
         }
         LinearLayout nav = row();
         nav.setBackground(glass(30,false));
@@ -376,7 +378,12 @@ public final class MainActivity extends Activity {
     }
 
     private void launchTool(String name){
-        startActivity(new Intent(this, name.equals("Private copies")?VaultActivity.class:FileToolActivity.class)
+        startActivity(new Intent(this, switch(name){
+                    case "Notes" -> NotesActivity.class;
+                    case "Batch processing" -> BatchActivity.class;
+                    case "Private copies" -> VaultActivity.class;
+                    default -> FileToolActivity.class;
+                })
                 .putExtra("tool",name).putExtra("light",light).putExtra("surface",SURFACE));
     }
 
@@ -1982,7 +1989,9 @@ public final class MainActivity extends Activity {
         shortcuts.add(new Shortcut(FileTools.RESIZE,"dimensions pixels scale photo jpg png",Kind.RESIZE,()->launchTool(FileTools.RESIZE)));
         shortcuts.add(new Shortcut(FileTools.COMPRESS,"reduce size pdf docx photos pptx jpg",Kind.COMPRESS,()->launchTool(FileTools.COMPRESS)));
         shortcuts.add(new Shortcut(FileTools.CONVERT,"pdf jpeg jpg png webp",Kind.CONVERT,()->launchTool(FileTools.CONVERT)));
-        shortcuts.add(new Shortcut("Private copies","vault password lock recovery",Kind.LOCK,()->launchTool("Private copies")));
+        shortcuts.add(new Shortcut("Notes","write checklist markdown notebook",Kind.PENCIL,()->launchTool("Notes")));
+        shortcuts.add(new Shortcut("Batch processing","multiple resize convert compress",Kind.TOOLS,()->launchTool("Batch processing")));
+        shortcuts.add(new Shortcut("Private copies","vault password pin lock recovery",Kind.LOCK,()->launchTool("Private copies")));
         shortcuts.add(new Shortcut("Scan document","camera pdf",Kind.SCAN,this::scan));
         shortcuts.add(new Shortcut("Theme","light dark amoled black system",Kind.THEME,this::themes));
         shortcuts.add(new Shortcut("Saved","favorites bookmarks",Kind.BOOK,()->{tab=2;showHome();}));

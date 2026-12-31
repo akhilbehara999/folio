@@ -68,7 +68,8 @@ public final class FileToolActivity extends StudioActivity {
         state.putString("outputName",outputName);
     }
 
-    private void pick(){
+    private void pick(){startActivityForResult(picker(tool),PICK);}
+    static Intent picker(String tool){
         List<String> types=new ArrayList<>(Arrays.asList("image/jpeg","image/png","image/webp"));
         if(!tool.equals(RESIZE))types.add("application/pdf");
         if(tool.equals(COMPRESS)){
@@ -77,16 +78,25 @@ public final class FileToolActivity extends StudioActivity {
         }
         Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,types.toArray(new String[0]));
-        startActivityForResult(picker,PICK);
+        return picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
     }
 
-    private static String mime(String ext){
+    static String mime(String ext){
         String type=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
         return type==null?"application/octet-stream":type;
     }
 
     @Override protected void onActivityResult(int code,int status,Intent data){
         super.onActivityResult(code,status,data);
+        if(code==PICK&&status==RESULT_OK&&data!=null&&data.getClipData()!=null){
+            var items=BatchActivity.uris(data);
+            if(items.size()>1){
+                startActivity(new Intent(this,BatchActivity.class).putExtra("tool",tool)
+                    .putParcelableArrayListExtra("files",items).putExtra("light",light).putExtra("surface",surface));
+                finish();return;
+            }
+            if(items.size()==1)data.setData(items.get(0));
+        }
         if(status!=RESULT_OK||data==null||data.getData()==null){
             if(code==PICK && source==null)finish();
             else if(code==FOLDER && source!=null)options();
@@ -419,29 +429,6 @@ public final class FileToolActivity extends StudioActivity {
         worker.shutdownNow();
         if(isFinishing())clearFiles();
         super.onDestroy();
-    }
-
-    private void choices(String[] labels,int selected,java.util.function.IntConsumer change){
-        LinearLayout row=new LinearLayout(this);
-        add(row,50);
-        for(int i=0;i<labels.length;i++){
-            int index=i;
-            TextView chip=label(labels[i],14,ink,true);
-            chip.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-1,1);
-            if(i>0)params.leftMargin=dp(6);
-            row.addView(chip,params);
-            chip.setBackground(round(i==selected?0xff3864da:card,18));
-            chip.setTextColor(i==selected?Color.WHITE:ink);
-            chip.setOnClickListener(v->{
-                for(int j=0;j<row.getChildCount();j++){
-                    TextView item=(TextView)row.getChildAt(j);
-                    item.setBackground(round(index==j?0xff3864da:card,18));
-                    item.setTextColor(index==j?Color.WHITE:ink);
-                }
-                change.accept(index);
-            });
-        }
     }
 
     private CheckBox checkBox(String value,boolean checked){
