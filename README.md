@@ -6,35 +6,37 @@
   <strong>folio v1</strong> &nbsp; · &nbsp; Android 8.0+ &nbsp; · &nbsp; Native Java &nbsp; · &nbsp; No account required
 </p>
 <p align="center">
-  <a href="https://github.com/akhilbehara999/folio/blob/v1-build18/releases/v1-build18/folio%20v1.apk?raw=true"><strong>Download folio v1.apk</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1-build18">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/blob/v1-build19/releases/v1-build19/folio%20v1.apk?raw=true"><strong>Download folio v1.apk</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1-build19">Release notes</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">User guide</a> &nbsp; · &nbsp;
-  <a href="releases/v1-build18/SHA256SUMS.txt">Checksums</a>
+  <a href="releases/v1-build19/SHA256SUMS.txt">Checksums</a>
 </p>
 
 **folio** brings documents, notes, music and video together on Android. Open a file from your device or cloud provider, pick up a presentation where you stopped, or listen to a queue of tracks while you read.
 
 <p align="center">
   <img src="docs/build17/files.png" width="23%" alt="Files in a two-column grid">
-  <img src="docs/build18/music-folders.png" width="23%" alt="Music folder cards with track counts">
-  <img src="docs/build18/folders.png" width="23%" alt="Video folders on Android 15">
-  <img src="docs/build17/settings.png" width="23%" alt="Settings and privacy controls">
+  <img src="docs/build19/music-folders.png" width="23%" alt="Music folder cards with track counts">
+  <img src="docs/build19/folders.png" width="23%" alt="Video folders on Android 15">
+  <img src="docs/build19/notes.png" width="23%" alt="Notes with pinned checklists and task progress">
 </p>
 
 ## Install
 
 | Your device | Signed APK |
 | --- | --- |
-| First install or an existing release build | [folio v1.apk](https://github.com/akhilbehara999/folio/blob/v1-build18/releases/v1-build18/folio%20v1.apk?raw=true) |
-| Earlier test build or a previous update APK | [folio v1-update.apk](https://github.com/akhilbehara999/folio/blob/v1-build18/releases/v1-build18/folio%20v1-update.apk?raw=true) |
+| First install or an existing release build | [folio v1.apk](https://github.com/akhilbehara999/folio/blob/v1-build19/releases/v1-build19/folio%20v1.apk?raw=true) |
+| Earlier test build or a previous update APK | [folio v1-update.apk](https://github.com/akhilbehara999/folio/blob/v1-build19/releases/v1-build19/folio%20v1-update.apk?raw=true) |
 
-Open the downloaded APK and choose **Install** or **Update**. Both builds contain the same features. The second uses the earlier test certificate to preserve its upgrade path. Android identifies v1 as build 18, which updates build 17.
+Open the downloaded APK and choose **Install** or **Update**. Both builds contain the same features. The second uses the earlier test certificate to preserve its upgrade path. Android identifies v1 as build 19, which updates build 18.
 
 > **Keep your current installation.** If Android reports a signature conflict, try the other APK. Clearing storage or uninstalling can permanently erase notes, private files and vault keys.
 
 ## Music and video
 
 <img align="right" width="170" src="docs/music.png" alt="Music controls in the folio Android test screen">
+
+Choose **＋ New folder** in Music or Videos. Open a folder or the full library, then tap **⋮ → Move to folder** on a file. Music and video destinations are separate. Android 10 and newer move the original on its current storage volume to `Music/folio/<name>` or `Movies/folio/<name>`. Android may ask for write access. The directory appears on disk with its first file. On Android 8 and 9, assignments exist only inside folio and are cleared with app data.
 
 From **Files**, open **Music** or **Videos**. Grant access to see the audio or video indexed on your device. Both libraries open to your device folders. Tap a folder to see its tracks or videos and start a queue that stays in that folder. Use **Back** to return to your folders or **All music** and **All videos** for the complete lists. Search and sorting apply to the current view. The folder icon opens the system picker for cloud files or a custom queue. You can also use **Home → Browse files** or Android’s **Open with** menu.
 
@@ -66,7 +68,7 @@ Complex Office documents can render differently from the original. PDF search an
 
 ## Notes and file tools
 
-- **Notes** — Write with headings, lists, tasks, quotes, code and dividers. Move blocks, pin a note, search its text or export Markdown.
+- **Notes** — Browse pinned and recent notes, check task progress and open private copies with the lock. Write with headings, lists, tasks, quotes, code and dividers. Move blocks, pin a note, search its text or export Markdown.
 - **Private copies** — Use a four-digit PIN and a separate recovery answer. Create encrypted notes or choose **Copy to private** or **Move to private** for existing notes.
 - **Image resizer** — Enter dimensions, keep the aspect ratio or scale by a percentage.
 - **Image converter** — Convert still images to JPG, PNG or PDF and export PDF pages as images.

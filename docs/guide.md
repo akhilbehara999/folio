@@ -8,6 +8,8 @@ Open **Files → Music** or **Files → Videos**. Allow the requested permission
 
 **Music** and **Videos** start with folder cards. Each card shows a track or video count and a preview of the newest file when Android provides a thumbnail. Search by folder name or tap a folder such as Music, Podcasts, Camera, WhatsApp Video or Download. Inside a folder, search, sorting and playback use only its contents. Returning from the player keeps you in the folder. Use **Back** again for the folder list. Choose **All music** or **All videos** from that list to search across folders. Android’s selected-video permission limits the folders and counts to files you have allowed. Organizing the view does not move or rename files.
 
+Choose **＋ New folder** in Music or Videos. Open a folder or the full library, then tap **⋮ → Move to folder** on a file. Music and video destinations are separate. Android 10 and newer move the original on its current storage volume to `Music/folio/<name>` or `Movies/folio/<name>`. Android may ask for write access. The directory appears on disk with its first file. On Android 8 and 9, assignments exist only inside folio and are cleared with app data.
+
 Search music by name or artist. The sort menu offers newest first, A–Z, recently played and refresh. Tap any card to open the full player and queue the following items in the current view. Use the folder icon to select a custom queue or open cloud files without granting library access. The queue accepts up to 100 items. Each library keeps its own 40 most recently opened items. A file shared temporarily by another app may need to be selected again.
 
 **Music** displays embedded artwork, title and artist when available. Tap the cover or play button to pause or resume. Previous restarts the current track after the first three seconds. Shuffle selects a different track when possible. Repeat loops the current track. The speed control spans 0.5× to 2× where supported. The volume slider controls your device’s media volume. Use **⋮ → Stop playback** to end background playback.
@@ -81,11 +83,11 @@ Resize uses a common percentage. Conversion produces one PDF per image or one im
 
 ## Notes
 
-Choose **Files → Notes → New note**. Start typing to save on this device. Scroll the bottom toolbar to insert blocks after the active one. Use **⋮** beside a block to change style, reorder or delete. Undo a deletion before the next structural change. Tap **Done** to save and close. Notes support up to 1,000 blocks and 12 MiB of encoded data.
+Choose **Files → Notes → New note**. The lock opens Private copies. Pinned notes appear first, followed by recent notes with checklist progress where applicable. Start typing to save on this device. Scroll the bottom toolbar to insert blocks after the active one. Use **⋮** beside a block to change style, reorder or delete. Undo a deletion before the next structural change. Tap **Done** to save and close. Notes support up to 1,000 blocks and 12 MiB of encoded data.
 
 Regular notes are stored locally in folio, outside the encrypted vault. Search their titles and text in **Notes**. Each note menu offers pinning, Markdown export, deletion and two privacy options. **Copy to private** keeps an independent local version. **Move to private** deletes the local version after the encrypted copy is saved. These copies do not sync.
 
-Use **New private note** or the pencil in **Private copies** to start encrypted. Tap a private note to edit it. Export creates readable Markdown outside the vault. Uninstalling folio or clearing its storage deletes local and private notes.
+Use **Private note** or the pencil in **Private copies** to start encrypted. Tap a private note to edit it. Export creates readable Markdown outside the vault. Uninstalling folio or clearing its storage deletes local and private notes.
 
 ## Private copies
 

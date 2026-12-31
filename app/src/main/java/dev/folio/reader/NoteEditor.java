@@ -36,16 +36,24 @@ final class NoteEditor {
         root.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         root.setPadding(a.dp(16),0,a.dp(12),0);
         LinearLayout bar=a.row();
+        var badge=a.symbol(secure?FolioIcon.Kind.LOCK:FolioIcon.Kind.PENCIL,a.accent,17);
+        bar.addView(badge,a.dp(34),a.dp(34));
+        bar.setPadding(0,a.dp(10),0,a.dp(10));
         status=a.label(secure?"Private note":"Note",14,a.muted,true);
+        status.setPadding(a.dp(10),0,0,0);
         bar.addView(status,new LinearLayout.LayoutParams(0,-2,1));
-        bar.addView(action("Done",()->{if(flush())dialog.dismiss();}));
+        TextView done=action("Done",()->{if(flush())dialog.dismiss();});
+        done.setTextColor(0xffffffff);done.setBackground(a.round(0xff365ecd,24));done.setMinWidth(a.dp(78));
+        bar.addView(done);
         root.addView(bar);
         ScrollView scroller=new ScrollView(a);
         LinearLayout page=a.column();
-        EditText title=input(doc.title,"Untitled",28,true);
+        EditText title=input(doc.title,"Untitled",31,true);
         title.setSingleLine();
         watch(title,s->{doc.title=s;changed();});
-        page.addView(title);
+        title.setLetterSpacing(-.035f);page.addView(title);
+        View divider=new View(a);divider.setBackgroundColor(a.light?0x18000000:0x25ffffff);
+        page.addView(divider,-1,a.dp(1));
         rows=a.column();
         rows.setPadding(0,a.dp(12),0,a.dp(60));
         page.addView(rows);
@@ -54,7 +62,13 @@ final class NoteEditor {
         HorizontalScrollView tools=new HorizontalScrollView(a);
         tools.setHorizontalScrollBarEnabled(false);
         LinearLayout strip=a.row();strip.setBackground(a.round(a.card,22));
-        for(Style style:Style.values())strip.addView(action("+ "+style,()->insert(style)));
+        strip.setPadding(a.dp(4),a.dp(5),a.dp(4),a.dp(5));
+        for(Style style:new Style[]{Style.Text,Style.Task,Style.Heading,Style.Bullet,Style.Number,Style.Subheading,Style.Quote,Style.Code,Style.Divider}){
+            TextView tool=action("+ "+style,()->insert(style));
+            tool.setBackground(a.round(a.light?0xffedf2ff:0xff222c40,16));
+            var p=new LinearLayout.LayoutParams(-2,-2);p.setMargins(a.dp(3),0,a.dp(3),0);strip.addView(tool,p);
+        }
+        tools.setPadding(0,a.dp(6),0,a.dp(10));
         tools.addView(strip);root.addView(tools);
         render(null);
         dialog.setContentView(root);
@@ -83,6 +97,7 @@ final class NoteEditor {
         v.setFontVariationSettings(bold?"'wght' 700":"'wght' 470");
         v.setTextSize(size);v.setTextColor(a.ink);v.setHintTextColor(a.muted);
         v.setBackground(null);v.setPadding(a.dp(6),a.dp(9),a.dp(6),a.dp(9));
+        v.setLineSpacing(a.dp(4),1);
         v.setHint(hint);v.setText(value);return v;
     }
     private void changed(){
@@ -128,10 +143,10 @@ final class NoteEditor {
                 row.addView(v,new LinearLayout.LayoutParams(0,-2,1));
                 if(focus==b)v.post(()->{v.requestFocus();v.setSelection(v.length());});
             }
-            TextView more=action("⋮",()->{});
+            ImageView more=a.symbol(FolioIcon.Kind.MORE,a.muted,17);more.setBackground(null);
             more.setContentDescription("Block options");
             more.setOnClickListener(v->options(v,b));
-            row.addView(more);rows.addView(row);
+            row.addView(more,a.dp(48),a.dp(48));rows.addView(row);
         }
     }
     private void options(View anchor,Block b){

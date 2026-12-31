@@ -177,6 +177,7 @@ public final class MediaLibrary extends StudioActivity {
             folderSearch=state.getString("folderSearch","");
             folderPosition=state.getInt("folderPosition");
             recent=state.getBoolean("recent");byName=state.getBoolean("sort");
+            moving=state.getParcelable("moving");destination=state.getString("destination");
             pendingName=state.getString("newName");
             if(pendingName!=null)pending=new Item(Uri.parse(state.getString("uri")),state.getString("oldName"),state.getLong("size"));
         }
@@ -202,6 +203,9 @@ public final class MediaLibrary extends StudioActivity {
         summary.addView(status,new LinearLayout.LayoutParams(0,-2,1));
         allFiles=label(allLabel(),14,accent,true);allFiles.setGravity(Gravity.CENTER);
         allFiles.setOnClickListener(v->openFolder(ALL));allFiles.setVisibility(View.GONE);
+        create=label("＋ New folder",14,accent,true);create.setGravity(Gravity.CENTER);
+        create.setOnClickListener(v->createFolder(null));create.setVisibility(View.GONE);
+        summary.addView(create,dp(106),dp(48));
         summary.addView(allFiles,dp(88),dp(48));root.addView(summary);
         actions=column();actions.setPadding(dp(16),0,dp(16),0);root.addView(actions);
         grid=new GridView(this);grid.setNumColumns(getResources().getConfiguration().screenWidthDp>=600?3:2);
@@ -214,6 +218,7 @@ public final class MediaLibrary extends StudioActivity {
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putBoolean("recent",recent);out.putBoolean("sort",byName);
+        out.putParcelable("moving",moving);out.putString("destination",destination);
         out.putString("folderId",selectedFolder);out.putString("folderSearch",folderSearch);
         out.putInt("folderPosition",folderPosition);
         out.putString("search",search.getText().toString());
@@ -289,6 +294,11 @@ public final class MediaLibrary extends StudioActivity {
                 columns[6]=MediaStore.MediaColumns.VOLUME_NAME;
             }else columns[5]=MediaStore.MediaColumns.DATA;
             Set<String> names=new HashSet<>(),duplicates=new HashSet<>();
+            Map<String,Folder> targets=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            for(String name:custom()){
+                Folder folder=new Folder("custom:"+name,name,"folio",new ArrayList<>());
+                groups.put(folder.id,folder);names.add(name);targets.put(home()+name+"/",folder);
+            }
             String sort=MediaStore.MediaColumns.DATE_ADDED+" DESC, _id DESC";
             try(var c=getContentResolver().query(base,columns,null,null,sort,signal)){
                 if(c==null)throw new IllegalStateException();
@@ -305,7 +315,9 @@ public final class MediaLibrary extends StudioActivity {
                     String fallback=video&&!TextUtils.isEmpty(extra)&&!"<unknown>".equals(extra)
                         ?extra:video?"Other videos":"Other music";
                     String key=String.valueOf(volume)+":"+(TextUtils.isEmpty(path)?"other:"+fallback:"path:"+path);
-                    Folder group=groups.get(key);
+                    String assigned=paths?path:prefs(this).getString(assignment(uri),null);
+                    Folder group=assigned==null?null:targets.get(paths?assigned:home()+assigned+"/");
+                    if(group==null)group=groups.get(key);
                     if(group==null){
                         java.io.File dir=TextUtils.isEmpty(path)?null:new java.io.File(path);
                         String label=dir==null||dir.getName().isEmpty()?fallback:dir.getName();
@@ -343,6 +355,7 @@ public final class MediaLibrary extends StudioActivity {
         shown.clear();visibleFolders.clear();
         boolean overview=browsingFolders();
         Folder active=folders.get(selectedFolder);
+        create.setVisibility(overview&&allowed()?View.VISIBLE:View.GONE);
         allFiles.setVisibility(overview&&allowed()&&!library.isEmpty()?View.VISIBLE:View.GONE);
         String caption=recent?"Recently played":overview?libraryName():ALL.equals(selectedFolder)?allLabel():
                 active==null?libraryName():active.name;
@@ -362,7 +375,7 @@ public final class MediaLibrary extends StudioActivity {
         String title=overview?(count==1?"1 folder":count+" folders"):
             recent?"Recently played":limited()?"Selected videos":byName?"A–Z":"Newest first";
         String message=scanning?"Loading library…":!recent&&!allowed()?"Allow access to show your device library here.":
-            count==0?q.isEmpty()?"No files here yet":overview?"No matching folders":"No matching files":
+            count==0?q.isEmpty()?active!=null?"Open a file’s ⋮ menu in "+allLabel()+" and choose Move to folder.":"No files here yet":overview?"No matching folders":"No matching files":
             overview?title:title+"  ·  "+count;
         status.setText(message);adapter.notifyDataSetChanged();
     }
@@ -375,7 +388,9 @@ public final class MediaLibrary extends StudioActivity {
     }
     private final class Cards extends BaseAdapter {
         @Override public int getCount(){return browsingFolders()?visibleFolders.size():shown.size();}
-        @Override public Item getItem(int p){return browsingFolders()?visibleFolders.get(p).files.get(0):shown.get(p);}
+        @Override public Item getItem(int p){if(!browsingFolders())return shown.get(p);
+            List<Item> files=visibleFolders.get(p).files;
+            return files.isEmpty()?null:files.get(0);}
         @Override public long getItemId(int p){return p;}
         @Override public View getView(int position,View recycled,ViewGroup parent){
             Holder h=recycled==null?new Holder():(Holder)recycled.getTag();
@@ -398,7 +413,7 @@ public final class MediaLibrary extends StudioActivity {
             details.setSingleLine();details.setEllipsize(TextUtils.TruncateAt.END);details.setPadding(dp(4),0,0,0);tile.addView(details);
         }
         void bind(Item item,Folder folder){
-            Uri uri=item.uri;bound=uri;title.setText(item.name);
+            Uri uri=item==null?null:item.uri;bound=uri;if(item!=null)title.setText(item.name);
             more.setClickable(folder==null);more.setFocusable(false);
             if(folder!=null){
                 int count=folder.files.size();
@@ -417,6 +432,10 @@ public final class MediaLibrary extends StudioActivity {
                 more.setContentDescription("Options for "+item.name);more.setOnClickListener(v->menu(v,item));
                 tile.setOnClickListener(v->startAt(item));tile.setOnLongClickListener(v->{menu(more,item);return true;});
             }
+            if(uri==null){
+                picture.setScaleType(ImageView.ScaleType.CENTER);
+                picture.setImageDrawable(new FolioIcon(Kind.FOLDER,accent,dp(40)));return;
+            }
             android.graphics.Bitmap b=cache.get(uri);
             if(b!=null){display(b);return;}
             picture.setScaleType(ImageView.ScaleType.CENTER);
@@ -432,9 +451,96 @@ public final class MediaLibrary extends StudioActivity {
         }
         void display(android.graphics.Bitmap b){picture.setScaleType(ImageView.ScaleType.CENTER_CROP);picture.setImageBitmap(b);}
     }
+    private static final int MOVE=74;
+    private Uri moving;
+    private String destination;
+    private TextView create;
+    private boolean physical(){return android.os.Build.VERSION.SDK_INT>=29;}
+    private String home(){return video?"Movies/folio/":"Music/folio/";}
+    private String folderKey(){return video?"folders.video":"folders.audio";}
+    private String assignment(Uri uri){return folderKey()+"."+uri;}
+    private Set<String> custom(){
+        Set<String> set=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        set.addAll(prefs(this).getStringSet(folderKey(),Collections.emptySet()));
+        return set;
+    }
+    static boolean validFolder(String name){
+        return !name.isEmpty()&&name.length()<=60&&!name.startsWith(".")&&!name.endsWith(".")
+            &&!name.matches(".*[\\\\/:*?\"<>|\\p{Cntrl}].*")&&!name.contains("\n")&&!name.contains("\r");
+    }
+    private void createFolder(Item item){
+        var input=new EditText(this);
+        input.setHint("Folder name");input.setSingleLine();
+        var box=column();box.setPadding(dp(22),dp(8),dp(22),0);box.addView(input);
+        var d=new AlertDialog.Builder(this,light?android.R.style.Theme_Material_Light_Dialog_Alert:android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(video?"New video folder":"New music folder")
+            .setMessage(physical()?home()+"  ·  Created on disk with the first file":"Organized inside folio only")
+            .setView(box).setNegativeButton("Cancel",null).setPositiveButton(item==null?"Create":"Create & move",null).show();
+        d.getWindow().setBackgroundDrawable(round(card,24));
+        input.setTextColor(ink);input.setHintTextColor(muted);
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String name=input.getText().toString().trim();
+            if(!validFolder(name)){input.setError("Use 1–60 characters without path symbols or leading dots");return;}
+            Set<String> names=custom();
+            if(!names.add(name)){input.setError("Folder already exists");return;}
+            prefs(this).edit().putStringSet(folderKey(),names).apply();
+            d.dismiss();
+            if(item==null){search.setText("");grid.setSelection(0);reload();}
+            else move(item,name,false);
+        });
+    }
+    private void chooseFolder(Item item){
+        List<String> choices=new ArrayList<>();
+        choices.add("＋  New folder");
+        for(String name:custom()){
+            Folder folder=folders.get("custom:"+name);
+            if(folder==null||!folder.files.contains(item))choices.add(name);
+        }
+        var d=new AlertDialog.Builder(this,light?android.R.style.Theme_Material_Light_Dialog_Alert:android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle(physical()?"Move file to "+home():"Move inside folio")
+            .setItems(choices.toArray(new String[0]),(dialog,i)->{
+                if(i==0)createFolder(item);else move(item,choices.get(i),false);
+            }).setNegativeButton("Cancel",null).show();
+        d.getWindow().setBackgroundDrawable(round(card,24));
+    }
+    private void move(Item item,String name,boolean approved){
+        if(!validFolder(name)||!custom().contains(name)||!item.uri.toString().startsWith(collection()+"/"))return;
+        if(!physical()){
+            prefs(this).edit().putString(assignment(item.uri),name).apply();
+            toast("Moved to "+name+" in folio");reload();return;
+        }
+        worker.execute(()->{
+            try{
+                ContentValues values=new ContentValues();
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH,home()+name+"/");
+                if(getContentResolver().update(item.uri,values,null,null)!=1)throw new IllegalStateException();
+                runOnUiThread(()->{if(!isDestroyed()){toast("Moved to "+name);reload();}});
+            }catch(SecurityException denied){
+                if(approved){moveFailed();return;}
+                try{
+                    PendingIntent grant;
+                    if(android.os.Build.VERSION.SDK_INT>=30)
+                        grant=MediaStore.createWriteRequest(getContentResolver(),Collections.singletonList(item.uri));
+                    else if(denied instanceof RecoverableSecurityException recovery)
+                        grant=recovery.getUserAction().getActionIntent();
+                    else{moveFailed();return;}
+                    runOnUiThread(()->{
+                        if(isDestroyed()||isFinishing()||moving!=null)return;
+                        moving=item.uri;destination=name;
+                        try{startIntentSenderForResult(grant.getIntentSender(),MOVE,null,0,0,0);}
+                        catch(IntentSender.SendIntentException|RuntimeException ex){moving=null;destination=null;moveFailed();}
+                    });
+                }catch(RuntimeException e){moveFailed();}
+            }catch(RuntimeException e){moveFailed();}
+        });
+    }
+    private void moveFailed(){
+        runOnUiThread(()->{if(!isDestroyed()){toast("Could not move this file. Check write access and the destination name.");reload();}});
+    }
     private void menu(View v,Item item){
         var p=new PopupMenu(this,v);
         p.getMenu().add("Play").setOnMenuItemClickListener(x->{play(this,Collections.singletonList(item.uri),video);return true;});
+        if(!recent)p.getMenu().add("Move to folder").setOnMenuItemClickListener(x->{chooseFolder(item);return true;});
         p.getMenu().add("Rename").setOnMenuItemClickListener(x->{rename(item);return true;});
         p.getMenu().add("Share").setOnMenuItemClickListener(x->{
             try{startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType(video?"video/*":"audio/*")
@@ -515,6 +621,10 @@ public final class MediaLibrary extends StudioActivity {
     private void unavailable(){runOnUiThread(()->toast("Rename unavailable. Use the folder icon to reopen a writable file."));}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==MOVE&&moving!=null){
+            if(result==RESULT_OK)move(new Item(moving,"",0),destination,true);
+            moving=null;destination=null;
+        }
         if(request==WRITE&&pending!=null){
             if(result==RESULT_OK)writeName(pending,pendingName,true);
             pending=null;pendingName=null;

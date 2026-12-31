@@ -162,4 +162,79 @@ public class LibraryTest {
     }
     @Test public void indexedMusic()throws Exception{indexed(false);}
     @Test public void selectedVideos()throws Exception{indexed(true);}
+    @Test public void notesOverview()throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        String[] titles={"Weekend in Kyoto","Design review","Books to read"};
+        for(int i=0;i<3;i++){
+            Note note=new Note();note.title=titles[i];
+            note.blocks.get(0).text=new String[]{"Pick up rail passes and check in near the river.","Review the new icons and simplify the navigation.","The Left Hand of Darkness · The Dispossessed"}[i];
+            if(i==0){
+                note.blocks.add(new Note.Block(Note.Style.Task,"Reserve a room",true));
+                note.blocks.add(new Note.Block(Note.Style.Task,"Pack bags",false));
+            }
+            var file=Note.file(app,java.util.UUID.randomUUID().toString());
+            note.write(file);
+            if(i==0)app.getSharedPreferences("pins.notes",0).edit().putBoolean(file.getName(),true).apply();
+        }
+        try(var c=Robolectric.buildActivity(NotesActivity.class).setup()){
+            var a=c.get();
+            waitFor(a,titles[0]);layout(a,"notes");
+            assertNotNull(find(root(a),"1 / 2 done"));
+            assertNotNull(find(root(a),"Pinned"));
+            ((EditText)find(root(a),"")).setText("icons");
+            assertNotNull(find(root(a),titles[1]));assertNull(find(root(a),titles[0]));
+        }
+    }
+    private void waitFor(Activity a,String text)throws Exception{
+        for(int i=0;i<200&&find(root(a),text)==null;i++){
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));Thread.sleep(10);
+        }
+        assertNotNull(text,find(root(a),text));
+    }
+    @Test public void moveMusic()throws Exception{moveFile(false);}
+    @Test public void moveVideo()throws Exception{moveFile(true);}
+    private void moveFile(boolean video)throws Exception{
+        Application app=RuntimeEnvironment.getApplication();
+        shadowOf(app).grantPermissions(MediaLibrary.permission(video));
+        String file=video?"Clip.mp4":"Song.mp3";
+        var path=new java.util.concurrent.atomic.AtomicReference<>("Download/");
+        ShadowContentResolver.registerProviderInternal("media",new OpenTest.Files(){
+            @Override public Cursor query(Uri uri,String[] cols,String sel,String[] args,String order){
+                MatrixCursor c=new MatrixCursor(cols);
+                c.addRow(new Object[]{7,file,8000,122000,"Artist",path.get(),"external_primary"});
+                return c;
+            }
+            @Override public int update(Uri uri,ContentValues values,String where,String[] args){
+                assertEquals("7",uri.getLastPathSegment());
+                path.set(values.getAsString("relative_path"));return 1;
+            }
+        });
+        try(var c=Robolectric.buildActivity(MediaLibrary.class,library(video)).setup()){
+            var a=c.get();
+            waitFor(a,"Download");
+            find(root(a),"＋ New folder").performClick();
+            var dialog=(AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            var input=(EditText)find(dialog.getWindow().getDecorView(),"");
+            input.setText("../bad");dialog.getButton(-1).performClick();assertTrue(dialog.isShowing());
+            input.setText("Weekend");dialog.getButton(-1).performClick();
+            waitFor(a,"Weekend");
+            assertNotNull(find(root(a),video?"0 videos":"0 tracks"));
+            find(root(a),video?"All videos":"All music").performClick();
+            waitFor(a,file);
+            find(root(a),"Options for "+file).performClick();
+            var popup=org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
+            var menu=popup.getMenu();
+            org.robolectric.util.ReflectionHelpers.callInstanceMethod(menu,"performItemAction",
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(MenuItem.class,menu.getItem(1)),
+                org.robolectric.util.ReflectionHelpers.ClassParameter.from(int.class,0));
+            var chooser=(AlertDialog)org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            chooser.getListView().performItemClick(null,1,1);
+            for(int i=0;i<200&&path.get().equals("Download/");i++)Thread.sleep(10);
+            assertEquals((video?"Movies":"Music")+"/folio/Weekend/",path.get());
+            a.onBackPressed();waitFor(a,"1 folder");layout(a,video?"custom-video":"custom-music");
+            ((View)find(root(a),"Weekend").getParent().getParent()).performClick();
+            waitFor(a,file);
+            assertFalse(MediaLibrary.prefs(app).contains(video?"folders.audio":"folders.video"));
+        }
+    }
 }
