@@ -66,16 +66,22 @@ public final class PlayerActivity extends StudioActivity implements ServiceConne
         ArrayList<Uri> inputs=intent.getParcelableArrayListExtra("files");
         service.observer=null;
         service.visible=visible;
-        if(inputs!=null)service.open(intent.getStringExtra("queueId"),inputs,intent.getBooleanExtra("video",false));
+        if(inputs!=null){
+            service.open(intent.getStringExtra("queueId"),inputs,intent.getBooleanExtra("video",false));
+            service.labels=intent.getStringArrayListExtra("labels");
+        }
         if(service.queue.isEmpty()){finish();return;}
         video=service.video;layout();service.observer=refresh;render();
         main.removeCallbacks(tick);tick.run();
     }
-    @Override public void onServiceDisconnected(ComponentName name){service=null;finish();}
+    @Override public void onServiceDisconnected(ComponentName name){
+        main.removeCallbacksAndMessages(null);
+        service=null;finish();
+    }
     @Override protected void onStart(){
         super.onStart();visible=true;
         if(service!=null){
-            if(service.queue.isEmpty()){finish();return;}
+            if(service.queue.isEmpty()||service.video!=video){finish();return;}
             service.visible=true;service.observer=refresh;render();main.removeCallbacks(tick);tick.run();
         }
     }
@@ -213,7 +219,7 @@ public final class PlayerActivity extends StudioActivity implements ServiceConne
         movie=new SurfaceView(this);
         frame.addView(movie,0,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         movie.getHolder().addCallback(new SurfaceHolder.Callback(){
-            public void surfaceCreated(SurfaceHolder h){if(service!=null&&movie.getHolder()==h)service.surface(h.getSurface());}
+            public void surfaceCreated(SurfaceHolder h){if(service!=null&&movie.getHolder()==h&&service.video)service.surface(h.getSurface());}
             public void surfaceDestroyed(SurfaceHolder h){if(service!=null&&service.observer==refresh&&movie.getHolder()==h)service.surface(null);}
             public void surfaceChanged(SurfaceHolder h,int f,int w,int height){}
         });
@@ -351,7 +357,8 @@ public final class PlayerActivity extends StudioActivity implements ServiceConne
         String[] names=new String[service.queue.size()];
         for(int i=0;i<names.length;i++){
             String path=service.queue.get(i).getLastPathSegment();
-            names[i]=i==service.index?service.title:path==null?"Track "+(i+1):path.substring(path.lastIndexOf('/')+1);
+            String label=service.labels!=null&&i<service.labels.size()?service.labels.get(i):null;
+            names[i]=i==service.index?service.title:label!=null?label:path==null?"Track "+(i+1):path.substring(path.lastIndexOf('/')+1);
         }
         new AlertDialog.Builder(this).setTitle("Play queue").setSingleChoiceItems(names,service.index,(d,i)->{
             service.jump(i);d.dismiss();

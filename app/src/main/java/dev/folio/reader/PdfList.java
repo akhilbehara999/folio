@@ -36,7 +36,7 @@ final class PdfList extends ListView {
             image.setTag(index);
             Bitmap bitmap=cache.get(index);
             bind(image,bitmap);
-            if(bitmap==null)worker.execute(()->{
+            if(bitmap==null)try{worker.execute(()->{
                 try{
                     Bitmap loaded=source.load(index);
                     post(()->{
@@ -44,11 +44,15 @@ final class PdfList extends ListView {
                         cache.put(index,loaded);
                         if(Integer.valueOf(index).equals(image.getTag()))bind(image,loaded);
                     });
-                }catch(Exception error){
+                }catch(Exception|OutOfMemoryError error){
+                    cache.evictAll();
                     post(()->{if(isAttachedToWindow()&&Integer.valueOf(index).equals(image.getTag()))
                         image.setImageResource(android.R.drawable.ic_dialog_alert);});
                 }
-            });
+            });}catch(java.util.concurrent.RejectedExecutionException closed){
+                // A final layout may arrive after the owning reader has closed.
+                image.setTag(null);
+            }
             return image;
         }
     };

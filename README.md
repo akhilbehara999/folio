@@ -6,22 +6,29 @@
   <strong>folio v1</strong> &nbsp; · &nbsp; Android 8.0+ &nbsp; · &nbsp; Native Java &nbsp; · &nbsp; No account required
 </p>
 <p align="center">
-  <a href="https://github.com/akhilbehara999/folio/blob/v1/releases/v1/folio%20v1.apk?raw=true"><strong>Download folio v1.apk</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1">Release notes</a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/blob/v1-build17/releases/v1-build17/folio%20v1.apk?raw=true"><strong>Download folio v1.apk</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1-build17">Release notes</a> &nbsp; · &nbsp;
   <a href="docs/guide.md">User guide</a> &nbsp; · &nbsp;
-  <a href="releases/v1/SHA256SUMS.txt">Checksums</a>
+  <a href="releases/v1-build17/SHA256SUMS.txt">Checksums</a>
 </p>
 
 **folio** brings documents, notes, music and video together on Android. Open a file from your device or cloud provider, pick up a presentation where you stopped, or listen to a queue of tracks while you read.
+
+<p align="center">
+  <img src="docs/build17/files.png" width="23%" alt="Files in a two-column grid">
+  <img src="docs/build17/music.png" width="23%" alt="Music library with example tracks">
+  <img src="docs/build17/videos.png" width="23%" alt="Selected videos on Android 15">
+  <img src="docs/build17/settings.png" width="23%" alt="Settings and privacy controls">
+</p>
 
 ## Install
 
 | Your device | Signed APK |
 | --- | --- |
-| First install or an existing release build | [folio v1.apk](https://github.com/akhilbehara999/folio/blob/v1/releases/v1/folio%20v1.apk?raw=true) |
-| Earlier test build or a previous update APK | [folio v1-update.apk](https://github.com/akhilbehara999/folio/blob/v1/releases/v1/folio%20v1-update.apk?raw=true) |
+| First install or an existing release build | [folio v1.apk](https://github.com/akhilbehara999/folio/blob/v1-build17/releases/v1-build17/folio%20v1.apk?raw=true) |
+| Earlier test build or a previous update APK | [folio v1-update.apk](https://github.com/akhilbehara999/folio/blob/v1-build17/releases/v1-build17/folio%20v1-update.apk?raw=true) |
 
-Open the downloaded APK and choose **Install** or **Update**. Both builds contain the same features. The second uses the earlier test certificate to preserve its upgrade path. Android identifies v1 as build 16, which updates build 15 (1.4.0).
+Open the downloaded APK and choose **Install** or **Update**. Both builds contain the same features. The second uses the earlier test certificate to preserve its upgrade path. Android identifies v1 as build 17, which updates build 16.
 
 > **Keep your current installation.** If Android reports a signature conflict, try the other APK. Clearing storage or uninstalling can permanently erase notes, private files and vault keys.
 
@@ -29,7 +36,7 @@ Open the downloaded APK and choose **Install** or **Update**. Both builds contai
 
 <img align="right" width="170" src="docs/music.png" alt="Music controls in the folio Android test screen">
 
-From **Files**, open **Music** or **Videos**. Choose one file or select several to build a queue. You can also use **Home → Browse files** or Android’s **Open with** menu.
+From **Files**, open **Music** or **Videos**. Grant access to see the audio or video indexed on your device. Search the cards by name, sort them or view recently played items. Tap a card to open the full player. The folder icon opens the system picker for cloud files or a custom queue. You can also use **Home → Browse files** or Android’s **Open with** menu.
 
 | Music | Video |
 | --- | --- |
@@ -68,9 +75,11 @@ Complex Office documents can render differently from the original. PDF search an
 
 [File tools and limits](docs/guide.md#file-tools) · [Notes](docs/guide.md#notes) · [Private storage and recovery](docs/guide.md#private-copies)
 
-## Privacy
+## Settings and privacy
 
-folio uses Android’s system picker to access files you select. It requests no internet permission or broad storage access. Cloud providers, scanning and optional language features may use their own services. Regular notes and recent items are stored locally. Media playback can show titles and artwork on Android’s lock screen.
+Use the gear in the top bar to change the theme, keep the screen awake while reading, manage video resume and automatic queue playback, or review the in-app privacy policy. [Akhil Behara’s portfolio](https://akhil-portfolio-rho.vercel.app/) opens in your browser.
+
+folio requests media access when you open Music or Videos. Android 13 and newer separate audio and video permissions. Earlier versions use the shared storage read permission. Android 14 and newer also support selected video access. You can decline and open individual files instead. folio requests no internet permission. Cloud providers, scanning and optional language features may use their own services. Regular notes and recent items are stored locally. Media playback can show titles and artwork on Android’s lock screen.
 
 Private copies use encrypted storage backed by Android Keystore. Each private file is limited to 12 MiB. Keep independent backups and choose a recovery answer others cannot guess. Exported copies are readable outside the vault.
 

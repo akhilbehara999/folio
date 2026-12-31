@@ -4,7 +4,9 @@ folio is a native Android file viewer for Android 8.0 and newer. Tap **Browse fi
 
 ## Music and video
 
-Open **Files → Music** or **Files → Videos**. Select one or several media files in the system picker. The queue accepts up to 100 items. Each library keeps its own 40 most recently opened items. A file shared temporarily by another app may need to be selected again.
+Open **Files → Music** or **Files → Videos**. Allow the requested permission to see the device library. Android 13+ asks separately for audio and video, while Android 8–12 uses shared storage read access. On Android 14+ you can grant access to specific videos only. Use **Manage selected videos** to change the selection. Files in private app storage, cloud-only files and files excluded from Android’s media index may not appear.
+
+Search by name, artist or video folder. The sort menu offers newest first, A–Z, recently played and refresh. Tap any card to open the full player and queue the following items in the current view. Use the folder icon to select a custom queue or open cloud files without granting library access. The queue accepts up to 100 items. Each library keeps its own 40 most recently opened items. A file shared temporarily by another app may need to be selected again.
 
 **Music** displays embedded artwork, title and artist when available. Tap the cover or play button to pause or resume. Previous restarts the current track after the first three seconds. Shuffle selects a different track when possible. Repeat loops the current track. The speed control spans 0.5× to 2× where supported. The volume slider controls your device’s media volume. Use **⋮ → Stop playback** to end background playback.
 
@@ -41,7 +43,7 @@ Tap **Fit** to reset a PDF or image to the viewport, fit a Word page, or show a 
 
 The interface uses Manrope under the SIL Open Font License. See [the bundled license](../app/src/main/assets/Manrope-OFL.txt).
 
-folio reads files through Android's document picker and displays them on the device. It requires no account or internet permission.
+folio displays files on the device using Android’s document picker and optional media library permissions. It requires no account or internet permission.
 
 ## Reader controls
 
@@ -108,7 +110,7 @@ The vault encrypts file names and contents with AES-GCM. The PIN and recovery an
 
 Tap the magnifying glass on Home, Files or Saved. Combine keywords in any order and filter by Files, Saved, Open tabs or Tools. This searches the folio library and shortcuts. Use **Browse device and cloud** for other locations. Private filenames and file contents are excluded.
 
-The theme menu offers AMOLED black, Light and Follow system. Existing Midnight users switch to AMOLED black.
+Open the **Settings** gear for AMOLED black, Light or System theme. You can keep the screen on while reading, turn video resume and automatic queue playback on or off, and manage permissions in Android settings. The privacy policy explains media access, local data and exports. The portfolio link opens an external browser.
 
 ## Device requirements
 

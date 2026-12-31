@@ -1,4 +1,5 @@
 <resources>
+    <string name="media_error">Could not read the device library.</string>
     <string name="note_saving">Saving…</string>
     <string name="note_failed">Save failed · Retry with Done</string>
     <string name="note_private">Saved privately</string>

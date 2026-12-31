@@ -238,6 +238,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if(request==340&&currentUri==null){showHome();return;}
         if(request==201 && result==RESULT_OK){
             GmsDocumentScanningResult scan=GmsDocumentScanningResult.fromActivityResultIntent(data);
             if(scan!=null && scan.getPdf()!=null){
@@ -301,7 +302,7 @@ public final class MainActivity extends Activity {
         mast.addView(brand, new LinearLayout.LayoutParams(0,-2,1));
         mast.addView(iconButton(Kind.SCAN,"Scan document",this::scan),new LinearLayout.LayoutParams(dp(48),dp(48)));
         mast.addView(iconButton(Kind.SEARCH,"Universal search",this::searchLibrary),new LinearLayout.LayoutParams(dp(48),dp(48)));
-        mast.addView(iconButton(Kind.THEME,"Theme",this::themes),new LinearLayout.LayoutParams(dp(48),dp(48)));
+        mast.addView(iconButton(Kind.SETTINGS,"Settings",this::settings),new LinearLayout.LayoutParams(dp(48),dp(48)));
         content.addView(mast);
         space(content, 24);
 
@@ -338,18 +339,7 @@ public final class MainActivity extends Activity {
         List<Recent> recent = history();
         if (tab == 2) recent.removeIf(f -> !saved(f.uri()));
         if (tab == 1) {
-            toolCard(content,"Music",Kind.MUSIC,0xff748f,"Listen to tracks and build a play queue");
-            toolCard(content,"Videos",Kind.VIDEO,0x61d6cf,"Watch videos and resume where you left off");
-            toolCard(content,"Notes",Kind.PENCIL,0xffba60,"Write, organize and protect your notes");
-            toolCard(content,"Batch processing",Kind.TOOLS,0x50bffc,"Resize, compress or convert several files");
-            toolCard(content, FileTools.RESIZE, Kind.RESIZE, 0x498eff,
-                    "Set pixel dimensions or scale by percentage");
-            toolCard(content, FileTools.COMPRESS, Kind.COMPRESS, 0x24c9a1,
-                    "Reduce image, PDF and document size");
-            toolCard(content, FileTools.CONVERT, Kind.CONVERT, 0xb18bff,
-                    "Switch between JPG, PNG and PDF");
-            space(content, 8);
-            content.addView(label("Processed on this device. Your originals stay unchanged.",13,MUTED,false));
+            moduleGrid(content);
         }
         if (tab == 2) {
             toolCard(content,"Private copies", Kind.LOCK,0x899aff,"PIN-protected files on this device");
@@ -388,6 +378,37 @@ public final class MainActivity extends Activity {
                     default -> FileToolActivity.class;
                 })
                 .putExtra("tool",name).putExtra("light",light).putExtra("surface",SURFACE));
+    }
+
+    private void moduleGrid(LinearLayout content){
+        String[] names={"Music","Videos","Notes","Scan document",FileTools.RESIZE,FileTools.CONVERT,FileTools.COMPRESS,"Batch processing"};
+        Kind[] icons={Kind.MUSIC,Kind.VIDEO,Kind.PENCIL,Kind.SCAN,Kind.RESIZE,Kind.CONVERT,Kind.COMPRESS,Kind.TOOLS};
+        int[] colors={0xfffc739c,0xff4edace,0xffffc363,0xffa99aff,0xff69aaff,0xffdd95f0,0xff4ad6a6,0xff6dcfff};
+        for(int i=0;i<names.length;i+=2){
+            LinearLayout line=row();
+            for(int j=i;j<i+2;j++){
+                String name=names[j];
+                int tint=colors[j];
+                LinearLayout tile=column();
+                tile.setGravity(Gravity.CENTER);
+                tile.setPadding(dp(8),dp(16),dp(8),dp(16));
+                tile.setMinimumHeight(dp(110));
+                ImageView logo=icon(icons[j],22);
+                logo.setImageDrawable(new FolioIcon(icons[j],light?Color.rgb(Color.red(tint)/2,Color.green(tint)/2,Color.blue(tint)/2):tint,dp(22)));
+                logo.setBackground(shape((tint&0xffffff)|0x24000000,15,0));
+                tile.addView(logo,dp(42),dp(42));
+                space(tile,9);
+                TextView title=label(name,14,INK,true);
+                title.setGravity(Gravity.CENTER);
+                tile.addView(title,-1,-2);
+                glassAction(tile,23,false,icons[j]==Kind.SCAN?this::scan:()->launchTool(name));
+                tile.setBackground(StudioActivity.frost(dp(23),light,tint));
+                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
+                if(j!=i)size.leftMargin=dp(12);
+                line.addView(tile,size);
+            }
+            content.addView(line,-1,-2);space(content,12);
+        }
     }
 
     private void toolCard(LinearLayout content, String name, Kind kind, int color, String summary) {
@@ -590,6 +611,11 @@ public final class MainActivity extends Activity {
                     preferences().edit().putLong("time"+uri,System.currentTimeMillis()).apply();
                     showReader();
                 });
+            } catch (OutOfMemoryError tooLarge) {
+                Info failed=info;
+                runOnUiThread(()->{
+                    if(ticket==job&&!isDestroyed())showError(failed,"This file needs more memory than is available.");
+                });
             } catch (Exception failure) {
                 Info failed = info;
                 String message = failure instanceof IOException && failure.getMessage() != null
@@ -739,12 +765,14 @@ public final class MainActivity extends Activity {
     }
 
     private boolean isOffice() {
+        if(document==null)return false;
         Format format = document.info().format();
         return format == Format.WORD || format == Format.SLIDES;
     }
 
     private void showReader() {
         createRoot();
+        root.setKeepScreenOn(preferences().getBoolean("keep_awake",false));
         header(document.info().name(), true);
         viewport = new FrameLayout(this);
         viewport.setBackgroundColor(READER_BACKGROUND);
@@ -922,7 +950,7 @@ public final class MainActivity extends Activity {
 
     private void restoreWebZoom(WebView view){
         float value=preferences().getFloat("scale"+currentUri,1);
-        if(value>1.01f && view==web)view.zoomBy(value);
+        if(value>1.01f && Float.isFinite(value) && view==web)view.zoomBy(Math.min(5f,value));
     }
 
     private PdfList nativePdf;
@@ -1000,7 +1028,7 @@ public final class MainActivity extends Activity {
                             "image/jpeg",null,new java.io.ByteArrayInputStream(bytes.toByteArray()));
                         response.setResponseHeaders(Collections.singletonMap("Cache-Control","no-store"));
                         return response;
-                    }catch(Exception error){reader.post(()->fallbackPdf(reader));}
+                    }catch(Exception|OutOfMemoryError error){reader.post(()->fallbackPdf(reader));}
                 }
                 return new android.webkit.WebResourceResponse("text/plain","UTF-8",404,"Not Found",
                     Collections.emptyMap(),new java.io.ByteArrayInputStream(new byte[0]));
@@ -1933,16 +1961,8 @@ public final class MainActivity extends Activity {
         });
     }
     private void toast(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
-    private void themes(){
-        Actions menu=new Actions();
-        String[] names={"AMOLED black","Light","Follow system"};
-        for(int i=0;i<names.length;i++){
-            int choice=new int[]{2,1,3}[i];
-            menu.add((choice==preferences().getInt("theme",2)?"✓   ":"")+names[i],()->{
-                preferences().edit().putInt("theme",choice).apply();showHome();
-            });
-        }
-        menu.show();
+    private void settings(){
+        startActivityForResult(new Intent(this,SettingsActivity.class),340);
     }
     private void input(String title,java.util.function.Consumer<String> done){
         EditText field=new EditText(this);
@@ -2007,7 +2027,7 @@ public final class MainActivity extends Activity {
         shortcuts.add(new Shortcut("Batch processing","multiple resize convert compress",Kind.TOOLS,()->launchTool("Batch processing")));
         shortcuts.add(new Shortcut("Private copies","vault password pin lock recovery",Kind.LOCK,()->launchTool("Private copies")));
         shortcuts.add(new Shortcut("Scan document","camera pdf",Kind.SCAN,this::scan));
-        shortcuts.add(new Shortcut("Theme","light dark amoled black system",Kind.THEME,this::themes));
+        shortcuts.add(new Shortcut("Settings","theme light dark amoled black system privacy policy portfolio",Kind.SETTINGS,this::settings));
         shortcuts.add(new Shortcut("Saved","favorites bookmarks",Kind.BOOK,()->{tab=2;showHome();}));
         for(Format fmt:Format.values())if(fmt!=Format.UNKNOWN)
             shortcuts.add(new Shortcut("Browse "+fmt.label,switch(fmt){
@@ -2097,6 +2117,8 @@ public final class MainActivity extends Activity {
     }
     private final ExecutorService covers=Executors.newSingleThreadExecutor();
     private void thumbnail(Uri uri,ImageView target){
+        if(covers.isShutdown())return;
+        int ticket=job;
         covers.submit(()->{
             try{
                 Bitmap b;
@@ -2109,8 +2131,11 @@ public final class MainActivity extends Activity {
                     }
                 }else if(Build.VERSION.SDK_INT>=29)b=getContentResolver().loadThumbnail(uri,new android.util.Size(120,120),null);
                 else return;
-                runOnUiThread(()->{target.clearColorFilter();target.setScaleType(ImageView.ScaleType.CENTER_CROP);target.setImageBitmap(b);});
-            }catch(Exception ignored){}
+                runOnUiThread(()->{
+                    if(ticket!=job||isDestroyed()||!target.isAttachedToWindow())return;
+                    target.clearColorFilter();target.setScaleType(ImageView.ScaleType.CENTER_CROP);target.setImageBitmap(b);
+                });
+            }catch(Exception|OutOfMemoryError ignored){}
         });
     }
     private void group(java.util.function.Consumer<Actions> fill){

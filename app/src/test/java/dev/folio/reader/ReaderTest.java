@@ -52,11 +52,13 @@ public class ReaderTest {
         try(var c=Robolectric.buildActivity(MainActivity.class).setup()){
             var root=c.get().getWindow().getDecorView();
             assertEquals(2,prefs.getInt("theme",-1));
-            description(root,"Theme").performClick();
-            var theme=org.robolectric.shadows.ShadowDialog.getLatestDialog();
-            assertNotNull(find(theme.getWindow().getDecorView(),"✓   AMOLED black"));
-            assertNull(find(theme.getWindow().getDecorView(),"Midnight"));
-            theme.dismiss();
+            description(root,"Settings").performClick();
+            assertEquals(SettingsActivity.class.getName(),org.robolectric.Shadows.shadowOf(c.get()).getNextStartedActivity().getComponent().getClassName());
+            try(var settings=Robolectric.buildActivity(SettingsActivity.class).setup()){
+                View panel=settings.get().getWindow().getDecorView();
+                assertNotNull(find(panel,"AMOLED"));
+                assertNull(find(panel,"Midnight"));
+            }
             description(root,"Universal search").performClick();
             var search=org.robolectric.shadows.ShadowDialog.getLatestDialog();
             View panel=search.getWindow().getDecorView();

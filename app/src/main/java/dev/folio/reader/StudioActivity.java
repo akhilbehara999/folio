@@ -113,6 +113,15 @@ abstract class StudioActivity extends Activity {
         p.topMargin=dp(14);
         body.addView(v,p);
     }
+    static Drawable frost(int radius,boolean light,int tint){
+        int rgb=tint&0xffffff;
+        GradientDrawable pane=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            light?new int[]{0xfaffffff,0xdffbfcff,0x34000000|rgb}:
+                new int[]{0x42000000|rgb,0xeb171b29,0xed0e1019});
+        pane.setCornerRadius(radius);
+        pane.setStroke(2,light?0xe6ffffff:0x38ffffff);
+        return new RippleDrawable(ColorStateList.valueOf(0x35a1c7ff),pane,null);
+    }
     GradientDrawable round(int color,int radius){
         GradientDrawable d=new GradientDrawable();
         d.setColor(color);d.setCornerRadius(dp(radius));

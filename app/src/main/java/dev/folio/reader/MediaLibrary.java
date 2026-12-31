@@ -60,6 +60,7 @@ public final class MediaLibrary extends StudioActivity {
         prefs(c).edit().putString(video?"video":"music",a.toString()).apply();
     }
     static void persist(Context c,Uri uri){
+        if(MediaStore.AUTHORITY.equals(uri.getAuthority()))return;
         for(int flags:new int[]{3,1})try{
             c.getContentResolver().takePersistableUriPermission(uri,flags);break;
         }catch(RuntimeException ignored){}
@@ -73,38 +74,263 @@ public final class MediaLibrary extends StudioActivity {
         }
         if(files.isEmpty())return;
         if(inputs.size()>100)Toast.makeText(a,"Playing the first 100 files",Toast.LENGTH_LONG).show();
-        a.startActivity(new Intent(a,PlayerActivity.class).putExtra("video",video)
-            .putParcelableArrayListExtra("files",files).putExtra("queueId",UUID.randomUUID().toString()));
+        Intent intent=new Intent(a,PlayerActivity.class).putExtra("video",video)
+            .putParcelableArrayListExtra("files",files).putExtra("queueId",UUID.randomUUID().toString());
+        if(a instanceof MediaLibrary screen){
+            Map<Uri,String> names=new HashMap<>();
+            for(Item i:screen.shown)names.put(i.uri,i.name);
+            ArrayList<String> labels=new ArrayList<>();
+            for(Uri u:files){
+                String label=names.get(u);
+                labels.add(label==null?null:label.substring(0,Math.min(160,label.length())));
+            }
+            intent.putStringArrayListExtra("labels",labels);
+        }
+        a.startActivity(intent);
+    }
+    private static final int ACCESS=72,WRITE=73;
+    private final List<Item> library=new ArrayList<>(),shown=new ArrayList<>();
+    private final Map<Uri,String> subtitles=new HashMap<>();
+    private final ExecutorService artwork=Executors.newFixedThreadPool(2);
+    private final android.util.LruCache<Uri,android.graphics.Bitmap> cache=new android.util.LruCache<>(8*1024*1024){
+        @Override protected int sizeOf(Uri u,android.graphics.Bitmap b){return b.getByteCount();}
+    };
+    private final Cards adapter=new Cards();
+    private GridView grid;
+    private TextView status;
+    private EditText search;
+    private LinearLayout actions;
+    private boolean recent,byName,requesting,scanning;
+    private int generation;
+    private Item pending;
+    private String pendingName;
+    private android.os.CancellationSignal scan;
+    private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refresh=this::reload;
+    private final android.database.ContentObserver observer=new android.database.ContentObserver(handler){
+        @Override public void onChange(boolean self){
+            handler.removeCallbacks(refresh);handler.postDelayed(refresh,400);
+        }
+    };
+    static String permission(boolean video){
+        return android.os.Build.VERSION.SDK_INT<33?android.Manifest.permission.READ_EXTERNAL_STORAGE:
+            video?android.Manifest.permission.READ_MEDIA_VIDEO:android.Manifest.permission.READ_MEDIA_AUDIO;
+    }
+    private boolean granted(String name){return checkSelfPermission(name)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
+    private boolean limited(){
+        return video&&android.os.Build.VERSION.SDK_INT>=34&&!granted(permission(true))
+            &&granted(android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED);
+    }
+    private boolean allowed(){return granted(permission(video))||limited();}
+    private void ask(){
+        if(requesting)return;
+        requesting=true;
+        prefs(this).edit().putBoolean("asked"+permission(video),true).apply();
+        requestPermissions(video&&android.os.Build.VERSION.SDK_INT>=34
+            ?new String[]{permission(true),android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED}
+            :new String[]{permission(video)},ACCESS);
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code==ACCESS){requesting=false;reload();}
+    }
+    private Uri collection(){return video?MediaStore.Video.Media.EXTERNAL_CONTENT_URI:MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;}
+    private void picker(){
+        try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(video?"video/*":"audio/*")
+            .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),71);}
+        catch(ActivityNotFoundException e){toast("File picker unavailable");}
+    }
+    private ImageView control(Kind icon,String desc,Runnable action){
+        ImageView v=symbol(icon,accent,21);v.setContentDescription(desc);v.setOnClickListener(x->action.run());return v;
     }
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);video="Videos".equals(getIntent().getStringExtra("tool"));
-    }
-    @Override protected void onResume(){super.onResume();render();}
-    @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
-    private void render(){
-        Kind icon=video?Kind.VIDEO:Kind.MUSIC;
-        top(video?"Videos":"Music",icon,accent,this::finish);
-        button(video?"Choose videos":"Choose music",()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .setType(video?"video/*":"audio/*").addCategory(Intent.CATEGORY_OPENABLE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true),71),true);
-        if(!video&&PlaybackService.active)button("Now playing",()->startActivity(new Intent(this,PlayerActivity.class)),false);
-        var list=history(this,video);
-        if(list.isEmpty()){note("Choose one file or select several to play in order. Recently played files will appear here.");return;}
-        text("Recently played",18,ink,true);
-        for(Item i:list){
-            var line=row();line.setBackground(round(card,18));line.setPadding(dp(12),dp(10),dp(4),dp(10));
-            line.addView(symbol(icon,accent,21),dp(44),dp(44));
-            var detail=column();detail.setPadding(dp(12),0,0,0);
-            TextView title=label(i.name,15,ink,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-            detail.addView(title);
-            int position=prefs(this).getInt("pos"+i.uri,0);
-            detail.addView(label((i.size>=0?size(i.size):"Media")+(video&&position>0?"  ·  Resume "+PlayerActivity.time(position):""),13,muted,false));
-            line.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
-            line.setOnClickListener(v->play(this,Collections.singletonList(i.uri),video));
-            var more=symbol(Kind.MORE,muted,18);more.setContentDescription("Options for "+i.name);
-            more.setOnClickListener(v->menu(v,i));line.addView(more,dp(48),dp(48));add(line,-2);
+        super.onCreate(state);
+        video="Videos".equals(getIntent().getStringExtra("tool"));
+        if(state!=null){
+            recent=state.getBoolean("recent");byName=state.getBoolean("sort");
+            pendingName=state.getString("newName");
+            if(pendingName!=null)pending=new Item(Uri.parse(state.getString("uri")),state.getString("oldName"),state.getLong("size"));
         }
+        LinearLayout root=column();root.setFitsSystemWindows(true);root.setBackgroundColor(surface);
+        LinearLayout head=row();head.setPadding(dp(14),dp(10),dp(14),dp(10));
+        head.addView(control(Kind.BACK,"Back",this::finish),dp(48),dp(48));
+        TextView title=label(video?"Videos":"Music",24,ink,true);
+        title.setPadding(dp(14),0,0,0);head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+        ImageView sort=control(Kind.SORT,"Sort and filter",()->{});
+        sort.setOnClickListener(v->filters(v));head.addView(sort,dp(48),dp(48));
+        LinearLayout.LayoutParams plus=new LinearLayout.LayoutParams(dp(48),dp(48));plus.leftMargin=dp(8);
+        head.addView(control(Kind.FOLDER,"Open files with picker",this::picker),plus);
+        root.addView(head);
+        search=new EditText(this);search.setSingleLine();search.setBackground(round(card,18));
+        search.setTextColor(ink);search.setTextSize(15);search.setHintTextColor(muted);
+        search.setHint(video?"Search videos":"Search music and artists");
+        search.setPadding(dp(18),0,dp(18),0);
+        var params=new LinearLayout.LayoutParams(-1,dp(48));params.setMargins(dp(16),0,dp(16),0);
+        root.addView(search,params);
+        status=label("",14,muted,true);status.setPadding(dp(20),dp(12),dp(20),dp(10));root.addView(status);
+        actions=column();actions.setPadding(dp(16),0,dp(16),0);root.addView(actions);
+        grid=new GridView(this);grid.setNumColumns(getResources().getConfiguration().screenWidthDp>=600?3:2);
+        grid.setPadding(dp(16),dp(6),dp(16),dp(22));grid.setVerticalSpacing(dp(12));grid.setHorizontalSpacing(dp(12));
+        grid.setClipToPadding(false);grid.setAdapter(adapter);
+        root.addView(grid,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
+        if(state!=null)search.setText(state.getString("search",""));
+        NoteEditor.watch(search,q->filter());
+        if(!allowed()&&!prefs(this).getBoolean("asked"+permission(video),false))ask();
+    }
+    @Override protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);out.putBoolean("recent",recent);out.putBoolean("sort",byName);
+        out.putString("search",search.getText().toString());
+        if(pending!=null){
+            out.putString("newName",pendingName);out.putString("uri",pending.uri.toString());
+            out.putString("oldName",pending.name);out.putLong("size",pending.size);
+        }
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(!requesting)reload();
+        try{getContentResolver().registerContentObserver(collection(),true,observer);}catch(SecurityException ignored){}
+    }
+    @Override protected void onPause(){
+        getContentResolver().unregisterContentObserver(observer);
+        handler.removeCallbacks(refresh);super.onPause();
+    }
+    @Override protected void onDestroy(){
+        ++generation;if(scan!=null)scan.cancel();
+        handler.removeCallbacksAndMessages(null);worker.shutdownNow();artwork.shutdownNow();cache.evictAll();super.onDestroy();
+    }
+    private void filters(View anchor){
+        PopupMenu p=new PopupMenu(this,anchor);
+        p.getMenu().add("Newest first").setOnMenuItemClickListener(x->{byName=false;recent=false;reload();return true;});
+        p.getMenu().add("Name A–Z").setOnMenuItemClickListener(x->{byName=true;recent=false;reload();return true;});
+        p.getMenu().add("Recently played").setOnMenuItemClickListener(x->{recent=true;reload();return true;});
+        p.getMenu().add("Refresh").setOnMenuItemClickListener(x->{cache.evictAll();reload();return true;});
+        p.show();
+    }
+    private void action(String text,Runnable onClick){
+        TextView v=label(text,15,accent,true);v.setGravity(Gravity.CENTER);
+        v.setBackground(frost(dp(18),light,accent));v.setMinHeight(dp(48));v.setOnClickListener(x->onClick.run());
+        var p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(8);actions.addView(v,p);
+    }
+    private void reload(){
+        if(isDestroyed()||isFinishing())return;
+        int ticket=++generation;
+        if(scan!=null)scan.cancel();
+        actions.removeAllViews();scanning=false;
+        if(!video&&PlaybackService.active)action("Now playing",()->startActivity(new Intent(this,PlayerActivity.class)));
+        if(recent)action(video?"All videos":"All music",()->{recent=false;reload();});
+        if(!allowed()||recent){
+            library.clear();subtitles.clear();cache.evictAll();
+            if(!allowed()&&!recent){
+                action("Allow "+(video?"video":"audio")+" access",this::ask);
+                action("Manage permissions",()->{
+                    try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+                    catch(ActivityNotFoundException e){toast("Open folio in Android settings");}
+                });
+                action("Open individual files",this::picker);
+            }else library.addAll(history(this,video));
+            filter();return;
+        }
+        if(limited())action("Manage selected videos",this::ask);
+        scanning=true;
+        if(limited()){library.clear();subtitles.clear();cache.evictAll();}
+        filter();
+        android.os.CancellationSignal signal=new android.os.CancellationSignal();scan=signal;
+        worker.execute(()->{
+            if(signal.isCanceled())return;
+            List<Item> entries=new ArrayList<>();
+            Map<Uri,String> descriptions=new HashMap<>();
+            Uri base=collection();
+            String[] columns={MediaStore.MediaColumns._ID,OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE,
+                MediaStore.Audio.Media.DURATION,video?MediaStore.Video.Media.BUCKET_DISPLAY_NAME:MediaStore.Audio.Media.ARTIST};
+            String sort=MediaStore.MediaColumns.DATE_ADDED+" DESC, _id DESC";
+            try(var c=getContentResolver().query(base,columns,null,null,sort,signal)){
+                if(c==null)throw new IllegalStateException();
+                while(c.moveToNext()){
+                    if(signal.isCanceled())return;
+                    Uri uri=ContentUris.withAppendedId(base,c.getLong(0));
+                    String name=c.getString(1),extra=c.getString(4);
+                    long bytes=c.isNull(2)?-1:c.getLong(2);
+                    entries.add(new Item(uri,name==null?"Untitled":name,bytes));
+                    String duration=c.getInt(3)>0?PlayerActivity.time(c.getInt(3)):"";
+                    if(extra!=null&&!extra.isEmpty()&&!"<unknown>".equals(extra))duration+=duration.isEmpty()?extra:"  ·  "+extra;
+                    descriptions.put(uri,duration);
+                }
+                runOnUiThread(()->{
+                    if(ticket!=generation||isDestroyed())return;
+                    scanning=false;library.clear();library.addAll(entries);subtitles.clear();subtitles.putAll(descriptions);filter();
+                });
+            }catch(RuntimeException e){
+                runOnUiThread(()->{
+                    if(ticket!=generation||isDestroyed())return;
+                    scanning=false;library.clear();filter();status.setText(getString(R.string.media_error));
+                    action("Retry",this::reload);action("Open individual files",this::picker);
+                });
+            }
+        });
+    }
+    private void filter(){
+        String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+        shown.clear();
+        for(Item i:library)if(q.isEmpty()||(i.name+" "+subtitles.getOrDefault(i.uri,"")).toLowerCase(Locale.ROOT).contains(q))shown.add(i);
+        if(byName&&!recent)shown.sort(Comparator.comparing(Item::name,String.CASE_INSENSITIVE_ORDER));
+        String title=recent?"Recently played":limited()?"Selected videos":byName?"A–Z":"Newest first";
+        String message=scanning?"Loading library…":!recent&&!allowed()?"Allow access to show your device library here.":
+            shown.isEmpty()?q.isEmpty()?"No files here yet":"No matching files":title+"  ·  "+shown.size();
+        status.setText(message);adapter.notifyDataSetChanged();
+    }
+    private void startAt(Item item){
+        int index=shown.indexOf(item);
+        if(index<0)return;
+        List<Uri> queue=new ArrayList<>();
+        for(int i=index;i<shown.size()&&queue.size()<100;i++)queue.add(shown.get(i).uri);
+        play(this,queue,video);
+    }
+    private final class Cards extends BaseAdapter {
+        @Override public int getCount(){return shown.size();}
+        @Override public Item getItem(int p){return shown.get(p);}
+        @Override public long getItemId(int p){return p;}
+        @Override public View getView(int position,View recycled,ViewGroup parent){
+            Holder h=recycled==null?new Holder():(Holder)recycled.getTag();
+            h.bind(getItem(position));return h.tile;
+        }
+    }
+    private final class Holder{
+        final LinearLayout tile=column();
+        final ImageView picture=new ImageView(MediaLibrary.this),more=symbol(Kind.MORE,ink,18);
+        final TextView title=label("",14,ink,true),details=label("",12,muted,false);
+        volatile Uri bound;
+        Holder(){
+            tile.setTag(this);tile.setPadding(dp(9),dp(9),dp(9),dp(11));
+            tile.setBackground(frost(dp(21),light,video?0x57cbbb:0xfb719d));
+            picture.setBackground(round(light?0x16ffffff:0x32000000,15));picture.setClipToOutline(true);
+            tile.addView(picture,-1,dp(104));
+            LinearLayout line=row();title.setLines(2);title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(dp(4),dp(4),0,0);line.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+            more.setBackground(null);line.addView(more,dp(42),dp(48));tile.addView(line);
+            details.setSingleLine();details.setEllipsize(TextUtils.TruncateAt.END);details.setPadding(dp(4),0,0,0);tile.addView(details);
+        }
+        void bind(Item item){
+            Uri uri=item.uri;bound=uri;title.setText(item.name);
+            String extra=subtitles.getOrDefault(uri,"");
+            details.setText(!extra.isEmpty()?extra:item.size>=0?size(item.size):"");
+            more.setContentDescription("Options for "+item.name);more.setOnClickListener(v->menu(v,item));
+            tile.setOnClickListener(v->startAt(item));tile.setOnLongClickListener(v->{menu(more,item);return true;});
+            android.graphics.Bitmap b=cache.get(uri);
+            if(b!=null){display(b);return;}
+            picture.setScaleType(ImageView.ScaleType.CENTER);
+            picture.setImageDrawable(new FolioIcon(video?Kind.VIDEO:Kind.MUSIC,light?accent:video?0xff76e3d0:0xffff96b2,dp(34)));
+            if(android.os.Build.VERSION.SDK_INT<29||artwork.isShutdown())return;
+            artwork.execute(()->{
+                if(bound!=uri||isDestroyed()||Thread.currentThread().isInterrupted())return;
+                try{
+                    var image=getContentResolver().loadThumbnail(uri,new android.util.Size(320,240),null);
+                    runOnUiThread(()->{if(image!=null&&!isDestroyed()&&bound==uri){cache.put(uri,image);display(image);}});
+                }catch(Exception|OutOfMemoryError ignored){}
+            });
+        }
+        void display(android.graphics.Bitmap b){picture.setScaleType(ImageView.ScaleType.CENTER_CROP);picture.setImageBitmap(b);}
     }
     private void menu(View v,Item item){
         var p=new PopupMenu(this,v);
@@ -119,7 +345,7 @@ public final class MediaLibrary extends StudioActivity {
             new AlertDialog.Builder(this).setTitle(item.name).setMessage((item.size>=0?size(item.size):"Unknown size")+"\n"+item.uri.getAuthority())
                 .setPositiveButton("Close",null).show();return true;
         });
-        p.getMenu().add("Remove from history").setOnMenuItemClickListener(x->{remember(this,video,item.uri,null);render();return true;});
+        if(recent)p.getMenu().add("Remove from history").setOnMenuItemClickListener(x->{remember(this,video,item.uri,null);reload();return true;});
         p.show();
     }
     static String renamed(String base,String old){
@@ -140,25 +366,59 @@ public final class MediaLibrary extends StudioActivity {
             String name=renamed(input.getText().toString(),item.name);
             if(name==null){input.setError("Enter a valid name");return;}
             dialog.dismiss();
-            worker.execute(()->{
-                try{
-                    Uri u=DocumentsContract.renameDocument(getContentResolver(),item.uri,name);
-                    if(u==null)throw new IllegalStateException();
-                    persist(this,u);
-                    Item updated=describe(this,u);
-                    runOnUiThread(()->{
-                        var pref=prefs(this);
-                        int pos=pref.getInt("pos"+item.uri,0);
-                        pref.edit().remove("pos"+item.uri).putInt("pos"+u,pos).apply();
-                        remember(this,video,item.uri,updated);
-                        if(!isDestroyed())render();
-                    });
-                }catch(Exception e){runOnUiThread(()->toast("Rename unavailable. Reopen a writable file using the system picker."));}
-            });
+            writeName(item,name,false);
         });
     }
+    private void writeName(Item item,String name,boolean confirmed){
+        worker.execute(()->{
+            try{
+                Uri u;
+                if(MediaStore.AUTHORITY.equals(item.uri.getAuthority())){
+                    if(android.os.Build.VERSION.SDK_INT<29){
+                        runOnUiThread(()->toast("Use the folder icon to open a writable document before renaming."));return;
+                    }
+                    ContentValues values=new ContentValues();values.put(OpenableColumns.DISPLAY_NAME,name);
+                    if(getContentResolver().update(item.uri,values,null,null)!=1)throw new java.io.IOException();
+                    u=item.uri;
+                }else{
+                    u=DocumentsContract.renameDocument(getContentResolver(),item.uri,name);
+                    if(u==null)throw new java.io.IOException();
+                    persist(this,u);
+                }
+                Item updated=describe(this,u);
+                runOnUiThread(()->{
+                    var pref=prefs(this);
+                    int pos=pref.getInt("pos"+item.uri,0);
+                    pref.edit().remove("pos"+item.uri).putInt("pos"+u,pos).apply();
+                    for(Item i:history(this,video))if(i.uri.equals(item.uri)){remember(this,video,item.uri,updated);break;}
+                    if(!isDestroyed()){cache.remove(item.uri);reload();}
+                });
+            }catch(SecurityException denied){
+                if(confirmed||!MediaStore.AUTHORITY.equals(item.uri.getAuthority())){unavailable();return;}
+                try{
+                    PendingIntent approval;
+                    if(android.os.Build.VERSION.SDK_INT>=30)
+                        approval=MediaStore.createWriteRequest(getContentResolver(),Collections.singletonList(item.uri));
+                    else if(android.os.Build.VERSION.SDK_INT>=29&&denied instanceof RecoverableSecurityException recovery)
+                        approval=recovery.getUserAction().getActionIntent();
+                    else{unavailable();return;}
+                    runOnUiThread(()->{
+                        if(isDestroyed()||isFinishing())return;
+                        pending=item;pendingName=name;
+                        try{startIntentSenderForResult(approval.getIntentSender(),WRITE,null,0,0,0);}
+                        catch(IntentSender.SendIntentException|RuntimeException ex){pending=null;unavailable();}
+                    });
+                }catch(RuntimeException ex){unavailable();}
+            }catch(Exception e){unavailable();}
+        });
+    }
+    private void unavailable(){runOnUiThread(()->toast("Rename unavailable. Use the folder icon to reopen a writable file."));}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==WRITE&&pending!=null){
+            if(result==RESULT_OK)writeName(pending,pendingName,true);
+            pending=null;pendingName=null;
+        }
         if(request==71&&result==RESULT_OK&&data!=null)play(this,BatchActivity.uris(data),video);
     }
 }

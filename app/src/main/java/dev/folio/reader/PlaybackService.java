@@ -29,7 +29,9 @@ public final class PlaybackService extends Service {
     List<Uri> queue=Collections.emptyList();
     int index,duration,width,height;
     float speed=1;
+    List<String> labels;
     Bitmap artwork;
+    private Bitmap sessionArt;
     boolean playing,video,repeat,shuffle,visible;
     Runnable observer;
     private final ArrayDeque<Integer> previous=new ArrayDeque<>();
@@ -77,9 +79,10 @@ public final class PlaybackService extends Service {
         load(0);
     }
     private void load(int n){
+        if(n<0||n>=queue.size())return;
         releaseTrack();
         index=n;current=queue.get(n);error=null;artwork=null;
-        title=video?"Video":"Music";artist="Opening…";duration=width=height=0;
+        sessionArt=null;title=video?"Video":"Music";artist="Opening…";duration=width=height=0;
         wanted=true;finished=false;active=!video;
         int ticket=generation;
         Uri source=current;
@@ -111,9 +114,10 @@ public final class PlaybackService extends Service {
                 player.setOnCompletionListener(p->{if(player==p)complete();});
                 player.setOnPreparedListener(p->{
                     if(p!=player)return;
-                    ready=true;duration=Math.max(0,p.getDuration());
+                    try{duration=Math.max(0,p.getDuration());}catch(IllegalStateException e){fail();return;}
+                    ready=true;
                     MediaLibrary.remember(this,video,source,file);
-                    if(video){
+                    if(video&&getSharedPreferences("library",MODE_PRIVATE).getBoolean("resume_video",true)){
                         int pos=MediaLibrary.prefs(this).getInt("pos"+source,0);
                         if(pos>0&&pos<duration-3000)seek(pos);
                     }
@@ -122,7 +126,7 @@ public final class PlaybackService extends Service {
                     if(wanted)play();
                 });
                 try{
-                    if(video)player.setSurface(surface);
+                    if(video&&surface!=null&&surface.isValid())player.setSurface(surface);
                     player.prepareAsync();notifyUi();
                 }catch(RuntimeException e){fail();}
             });
@@ -130,20 +134,29 @@ public final class PlaybackService extends Service {
         });
     }
     private void metadata(int ticket,Uri uri){
-        MediaMetadataRetriever meta=new MediaMetadataRetriever();
+        MediaMetadataRetriever meta;
+        try{meta=new MediaMetadataRetriever();}catch(RuntimeException e){return;}
         try{
             meta.setDataSource(this,uri);
             String name=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE);
             String by=meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST);
             Bitmap cover=decode(meta.getEmbeddedPicture());
+            Bitmap small=preview(cover);
             main.post(()->{
-                if(ticket!=generation)return;
-                if(name!=null&&!name.trim().isEmpty())title=name;
-                if(by!=null&&!by.trim().isEmpty())artist=by;
-                artwork=cover;update();
+                if(ticket!=generation||queue.isEmpty())return;
+                if(name!=null&&!name.trim().isEmpty())title=name.substring(0,Math.min(512,name.length()));
+                if(by!=null&&!by.trim().isEmpty())artist=by.substring(0,Math.min(512,by.length()));
+                artwork=cover;sessionArt=small;update();
             });
         }catch(Exception|OutOfMemoryError ignored){}
         finally{try{meta.release();}catch(Exception ignored){}}
+    }
+    // Keep lock-screen metadata well below the Android Binder transaction limit.
+    static Bitmap preview(Bitmap cover){
+        if(cover==null)return null;
+        int w=cover.getWidth(),h=cover.getHeight();
+        double ratio=256d/Math.max(w,h);
+        return ratio>=1?cover:Bitmap.createScaledBitmap(cover,Math.max(1,(int)(w*ratio)),Math.max(1,(int)(h*ratio)),true);
     }
     static Bitmap decode(byte[] data){
         if(data==null||data.length>16*1024*1024)return null;
@@ -164,6 +177,7 @@ public final class PlaybackService extends Service {
         if(video&&ready&&wanted&&s!=null&&!playing)play();
     }
     void play(){
+        if(queue.isEmpty())return;
         wanted=true;
         if(error!=null){load(index);return;}
         if(!ready||playing||video&&(!visible||surface==null||!surface.isValid()))return;
@@ -241,7 +255,7 @@ public final class PlaybackService extends Service {
     private void complete(){
         finished=true;playing=false;savePosition();
         if(repeat){play();return;}
-        if(index+1<queue.size()||shuffle&&queue.size()>1){next(1);return;}
+        if(getSharedPreferences("library",MODE_PRIVATE).getBoolean("play_next",true)&&(index+1<queue.size()||shuffle&&queue.size()>1)){next(1);return;}
         pause();
     }
     private void savePosition(){
@@ -258,9 +272,12 @@ public final class PlaybackService extends Service {
                 position(),playing?speed:0).build());
         session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST,artist).putLong(MediaMetadata.METADATA_KEY_DURATION,duration)
-            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,artwork).build());
+            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,sessionArt).build());
         // Refresh the existing foreground media notification with the same ID.
-        if(foreground)startForeground(37,notification());
+        if(foreground){
+            try{startForeground(37,notification());}
+            catch(IllegalStateException|SecurityException e){fail();return;}
+        }
         notifyUi();
     }
     private Notification notification(){
@@ -296,7 +313,10 @@ public final class PlaybackService extends Service {
         releaseTrack();endSession();
         error="Unable to play. Check file access or try another codec.";notifyUi();
     }
-    private void clear(){releaseTrack();endSession();queue=Collections.emptyList();queueId=null;}
+    private void clear(){
+        releaseTrack();endSession();queue=Collections.emptyList();queueId=null;
+        labels=null;artwork=null;sessionArt=null;surface=null;error=null;
+    }
     void stop(){clear();notifyUi();}
     @Override public void onDestroy(){
         clear();worker.shutdownNow();session.release();unregisterReceiver(noisy);super.onDestroy();
