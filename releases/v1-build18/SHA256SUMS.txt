@@ -1,0 +1,2 @@
+b7a700c2d5ad993668bb515d40d5bd8d543460d3d8933f336e99bf8e84abca74  folio v1-update.apk
+66c20807c4fb705df20acdf2a8ca12afde3bee4b59277abce0f7d8788a1c344d  folio v1.apk

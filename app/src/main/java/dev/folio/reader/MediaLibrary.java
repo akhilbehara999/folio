@@ -97,7 +97,31 @@ public final class MediaLibrary extends StudioActivity {
     };
     private final Cards adapter=new Cards();
     private GridView grid;
-    private TextView status;
+    private TextView status,heading,allFiles;
+    private record Folder(String id,String name,String parent,List<Item> files){}
+    private final Set<String> duplicateNames=new HashSet<>();
+    private String libraryName(){return video?"Videos":"Music";}
+    private String allLabel(){return video?"All videos":"All music";}
+    private final Map<String,Folder> folders=new LinkedHashMap<>();
+    private final List<Folder> visibleFolders=new ArrayList<>();
+    private static final String ALL="*";
+    private String selectedFolder,folderSearch="";
+    private int folderPosition;
+    private boolean browsingFolders(){return !recent&&selectedFolder==null;}
+    private void openFolder(String id){
+        if(browsingFolders()){
+            folderSearch=search.getText().toString();
+            folderPosition=grid.getFirstVisiblePosition();
+        }
+        selectedFolder=id;
+        search.setText(id==null?folderSearch:"");
+        grid.setSelection(id==null?folderPosition:0);
+    }
+    @Override public void onBackPressed(){
+        if(recent){recent=false;search.setText("");reload();return;}
+        if(selectedFolder!=null){openFolder(null);return;}
+        super.onBackPressed();
+    }
     private EditText search;
     private LinearLayout actions;
     private boolean recent,byName,requesting,scanning;
@@ -149,14 +173,18 @@ public final class MediaLibrary extends StudioActivity {
         super.onCreate(state);
         video="Videos".equals(getIntent().getStringExtra("tool"));
         if(state!=null){
+            selectedFolder=state.getString("folderId");
+            folderSearch=state.getString("folderSearch","");
+            folderPosition=state.getInt("folderPosition");
             recent=state.getBoolean("recent");byName=state.getBoolean("sort");
             pendingName=state.getString("newName");
             if(pendingName!=null)pending=new Item(Uri.parse(state.getString("uri")),state.getString("oldName"),state.getLong("size"));
         }
         LinearLayout root=column();root.setFitsSystemWindows(true);root.setBackgroundColor(surface);
         LinearLayout head=row();head.setPadding(dp(14),dp(10),dp(14),dp(10));
-        head.addView(control(Kind.BACK,"Back",this::finish),dp(48),dp(48));
-        TextView title=label(video?"Videos":"Music",24,ink,true);
+        head.addView(control(Kind.BACK,"Back",this::onBackPressed),dp(48),dp(48));
+        TextView title=label(libraryName(),24,ink,true);
+        heading=title;title.setSingleLine();title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(dp(14),0,0,0);head.addView(title,new LinearLayout.LayoutParams(0,-2,1));
         ImageView sort=control(Kind.SORT,"Sort and filter",()->{});
         sort.setOnClickListener(v->filters(v));head.addView(sort,dp(48),dp(48));
@@ -169,7 +197,12 @@ public final class MediaLibrary extends StudioActivity {
         search.setPadding(dp(18),0,dp(18),0);
         var params=new LinearLayout.LayoutParams(-1,dp(48));params.setMargins(dp(16),0,dp(16),0);
         root.addView(search,params);
-        status=label("",14,muted,true);status.setPadding(dp(20),dp(12),dp(20),dp(10));root.addView(status);
+        LinearLayout summary=row();summary.setPadding(dp(20),0,dp(16),0);
+        status=label("",14,muted,true);status.setPadding(0,dp(12),dp(6),dp(10));
+        summary.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+        allFiles=label(allLabel(),14,accent,true);allFiles.setGravity(Gravity.CENTER);
+        allFiles.setOnClickListener(v->openFolder(ALL));allFiles.setVisibility(View.GONE);
+        summary.addView(allFiles,dp(88),dp(48));root.addView(summary);
         actions=column();actions.setPadding(dp(16),0,dp(16),0);root.addView(actions);
         grid=new GridView(this);grid.setNumColumns(getResources().getConfiguration().screenWidthDp>=600?3:2);
         grid.setPadding(dp(16),dp(6),dp(16),dp(22));grid.setVerticalSpacing(dp(12));grid.setHorizontalSpacing(dp(12));
@@ -181,6 +214,8 @@ public final class MediaLibrary extends StudioActivity {
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putBoolean("recent",recent);out.putBoolean("sort",byName);
+        out.putString("folderId",selectedFolder);out.putString("folderSearch",folderSearch);
+        out.putInt("folderPosition",folderPosition);
         out.putString("search",search.getText().toString());
         if(pending!=null){
             out.putString("newName",pendingName);out.putString("uri",pending.uri.toString());
@@ -204,7 +239,8 @@ public final class MediaLibrary extends StudioActivity {
         PopupMenu p=new PopupMenu(this,anchor);
         p.getMenu().add("Newest first").setOnMenuItemClickListener(x->{byName=false;recent=false;reload();return true;});
         p.getMenu().add("Name A–Z").setOnMenuItemClickListener(x->{byName=true;recent=false;reload();return true;});
-        p.getMenu().add("Recently played").setOnMenuItemClickListener(x->{recent=true;reload();return true;});
+        if(selectedFolder==null)
+            p.getMenu().add("Recently played").setOnMenuItemClickListener(x->{recent=true;search.setText("");reload();return true;});
         p.getMenu().add("Refresh").setOnMenuItemClickListener(x->{cache.evictAll();reload();return true;});
         p.show();
     }
@@ -219,9 +255,9 @@ public final class MediaLibrary extends StudioActivity {
         if(scan!=null)scan.cancel();
         actions.removeAllViews();scanning=false;
         if(!video&&PlaybackService.active)action("Now playing",()->startActivity(new Intent(this,PlayerActivity.class)));
-        if(recent)action(video?"All videos":"All music",()->{recent=false;reload();});
+        if(recent)action(video?"Video folders":"Music folders",()->{recent=false;search.setText("");reload();});
         if(!allowed()||recent){
-            library.clear();subtitles.clear();cache.evictAll();
+            library.clear();subtitles.clear();folders.clear();cache.evictAll();
             if(!allowed()&&!recent){
                 action("Allow "+(video?"video":"audio")+" access",this::ask);
                 action("Manage permissions",()->{
@@ -234,16 +270,25 @@ public final class MediaLibrary extends StudioActivity {
         }
         if(limited())action("Manage selected videos",this::ask);
         scanning=true;
-        if(limited()){library.clear();subtitles.clear();cache.evictAll();}
+        if(limited()){library.clear();subtitles.clear();folders.clear();cache.evictAll();}
         filter();
         android.os.CancellationSignal signal=new android.os.CancellationSignal();scan=signal;
         worker.execute(()->{
             if(signal.isCanceled())return;
             List<Item> entries=new ArrayList<>();
             Map<Uri,String> descriptions=new HashMap<>();
+            Map<String,Folder> groups=new LinkedHashMap<>();
             Uri base=collection();
             String[] columns={MediaStore.MediaColumns._ID,OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE,
                 MediaStore.Audio.Media.DURATION,video?MediaStore.Video.Media.BUCKET_DISPLAY_NAME:MediaStore.Audio.Media.ARTIST};
+            // Android 10+ exposes a relative directory and a storage volume for both libraries.
+            boolean paths=android.os.Build.VERSION.SDK_INT>=29;
+            columns=Arrays.copyOf(columns,paths?7:6);
+            if(paths){
+                columns[5]=MediaStore.MediaColumns.RELATIVE_PATH;
+                columns[6]=MediaStore.MediaColumns.VOLUME_NAME;
+            }else columns[5]=MediaStore.MediaColumns.DATA;
+            Set<String> names=new HashSet<>(),duplicates=new HashSet<>();
             String sort=MediaStore.MediaColumns.DATE_ADDED+" DESC, _id DESC";
             try(var c=getContentResolver().query(base,columns,null,null,sort,signal)){
                 if(c==null)throw new IllegalStateException();
@@ -252,19 +297,42 @@ public final class MediaLibrary extends StudioActivity {
                     Uri uri=ContentUris.withAppendedId(base,c.getLong(0));
                     String name=c.getString(1),extra=c.getString(4);
                     long bytes=c.isNull(2)?-1:c.getLong(2);
-                    entries.add(new Item(uri,name==null?"Untitled":name,bytes));
+                    Item item=new Item(uri,name==null?"Untitled":name,bytes);
+                    entries.add(item);
+                    String path=c.getString(5);
+                    if(!paths&&path!=null)path=new java.io.File(path).getParent();
+                    String volume=paths?c.getString(6):null;
+                    String fallback=video&&!TextUtils.isEmpty(extra)&&!"<unknown>".equals(extra)
+                        ?extra:video?"Other videos":"Other music";
+                    String key=String.valueOf(volume)+":"+(TextUtils.isEmpty(path)?"other:"+fallback:"path:"+path);
+                    Folder group=groups.get(key);
+                    if(group==null){
+                        java.io.File dir=TextUtils.isEmpty(path)?null:new java.io.File(path);
+                        String label=dir==null||dir.getName().isEmpty()?fallback:dir.getName();
+                        String parent=dir==null?null:dir.getParent();
+                        if(TextUtils.isEmpty(parent))parent="external_primary".equals(volume)?"Device":volume;
+                        if(!names.add(label))duplicates.add(label);
+                        group=new Folder(key,label,parent,new ArrayList<>());
+                        groups.put(key,group);
+                    }
+                    group.files.add(item);
                     String duration=c.getInt(3)>0?PlayerActivity.time(c.getInt(3)):"";
                     if(extra!=null&&!extra.isEmpty()&&!"<unknown>".equals(extra))duration+=duration.isEmpty()?extra:"  ·  "+extra;
                     descriptions.put(uri,duration);
                 }
                 runOnUiThread(()->{
                     if(ticket!=generation||isDestroyed())return;
-                    scanning=false;library.clear();library.addAll(entries);subtitles.clear();subtitles.putAll(descriptions);filter();
+                    scanning=false;folders.clear();folders.putAll(groups);
+                    duplicateNames.clear();duplicateNames.addAll(duplicates);
+                    if(selectedFolder!=null&&!ALL.equals(selectedFolder)&&!folders.containsKey(selectedFolder)){
+                        selectedFolder=null;search.setText("");
+                    }
+                    library.clear();library.addAll(entries);subtitles.clear();subtitles.putAll(descriptions);filter();
                 });
             }catch(RuntimeException e){
                 runOnUiThread(()->{
                     if(ticket!=generation||isDestroyed())return;
-                    scanning=false;library.clear();filter();status.setText(getString(R.string.media_error));
+                    scanning=false;library.clear();folders.clear();filter();status.setText(getString(R.string.media_error));
                     action("Retry",this::reload);action("Open individual files",this::picker);
                 });
             }
@@ -272,12 +340,30 @@ public final class MediaLibrary extends StudioActivity {
     }
     private void filter(){
         String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        shown.clear();
-        for(Item i:library)if(q.isEmpty()||(i.name+" "+subtitles.getOrDefault(i.uri,"")).toLowerCase(Locale.ROOT).contains(q))shown.add(i);
-        if(byName&&!recent)shown.sort(Comparator.comparing(Item::name,String.CASE_INSENSITIVE_ORDER));
-        String title=recent?"Recently played":limited()?"Selected videos":byName?"A–Z":"Newest first";
+        shown.clear();visibleFolders.clear();
+        boolean overview=browsingFolders();
+        Folder active=folders.get(selectedFolder);
+        allFiles.setVisibility(overview&&allowed()&&!library.isEmpty()?View.VISIBLE:View.GONE);
+        String caption=recent?"Recently played":overview?libraryName():ALL.equals(selectedFolder)?allLabel():
+                active==null?libraryName():active.name;
+        heading.setText(caption);
+        String hint=overview?"Search folders":video?"Search videos":"Search music and artists";
+        search.setHint(hint);
+        if(overview){
+            for(Folder f:folders.values())if(q.isEmpty()||f.name.toLowerCase(Locale.ROOT).contains(q))visibleFolders.add(f);
+            if(byName)visibleFolders.sort(Comparator.comparing(Folder::name,String.CASE_INSENSITIVE_ORDER));
+        }else{
+            List<Item> source=recent||ALL.equals(selectedFolder)?library:
+                    active==null?Collections.emptyList():active.files;
+            for(Item i:source)if(q.isEmpty()||(i.name+" "+subtitles.getOrDefault(i.uri,"")).toLowerCase(Locale.ROOT).contains(q))shown.add(i);
+            if(byName&&!recent)shown.sort(Comparator.comparing(Item::name,String.CASE_INSENSITIVE_ORDER));
+        }
+        int count=overview?visibleFolders.size():shown.size();
+        String title=overview?(count==1?"1 folder":count+" folders"):
+            recent?"Recently played":limited()?"Selected videos":byName?"A–Z":"Newest first";
         String message=scanning?"Loading library…":!recent&&!allowed()?"Allow access to show your device library here.":
-            shown.isEmpty()?q.isEmpty()?"No files here yet":"No matching files":title+"  ·  "+shown.size();
+            count==0?q.isEmpty()?"No files here yet":overview?"No matching folders":"No matching files":
+            overview?title:title+"  ·  "+count;
         status.setText(message);adapter.notifyDataSetChanged();
     }
     private void startAt(Item item){
@@ -288,12 +374,12 @@ public final class MediaLibrary extends StudioActivity {
         play(this,queue,video);
     }
     private final class Cards extends BaseAdapter {
-        @Override public int getCount(){return shown.size();}
-        @Override public Item getItem(int p){return shown.get(p);}
+        @Override public int getCount(){return browsingFolders()?visibleFolders.size():shown.size();}
+        @Override public Item getItem(int p){return browsingFolders()?visibleFolders.get(p).files.get(0):shown.get(p);}
         @Override public long getItemId(int p){return p;}
         @Override public View getView(int position,View recycled,ViewGroup parent){
             Holder h=recycled==null?new Holder():(Holder)recycled.getTag();
-            h.bind(getItem(position));return h.tile;
+            h.bind(getItem(position),browsingFolders()?visibleFolders.get(position):null);return h.tile;
         }
     }
     private final class Holder{
@@ -311,12 +397,26 @@ public final class MediaLibrary extends StudioActivity {
             more.setBackground(null);line.addView(more,dp(42),dp(48));tile.addView(line);
             details.setSingleLine();details.setEllipsize(TextUtils.TruncateAt.END);details.setPadding(dp(4),0,0,0);tile.addView(details);
         }
-        void bind(Item item){
+        void bind(Item item,Folder folder){
             Uri uri=item.uri;bound=uri;title.setText(item.name);
-            String extra=subtitles.getOrDefault(uri,"");
-            details.setText(!extra.isEmpty()?extra:item.size>=0?size(item.size):"");
-            more.setContentDescription("Options for "+item.name);more.setOnClickListener(v->menu(v,item));
-            tile.setOnClickListener(v->startAt(item));tile.setOnLongClickListener(v->{menu(more,item);return true;});
+            more.setClickable(folder==null);more.setFocusable(false);
+            if(folder!=null){
+                int count=folder.files.size();
+                title.setText(folder.name);
+                String info=video?(count==1?"1 video":count+" videos"):(count==1?"1 track":count+" tracks");
+                if(duplicateNames.contains(folder.name)&&!TextUtils.isEmpty(folder.parent))info+="  ·  "+folder.parent;
+                details.setText(info);
+                more.setImageDrawable(new FolioIcon(Kind.FOLDER,accent,dp(20)));
+                more.setContentDescription(null);more.setOnClickListener(null);more.setClickable(false);
+                tile.setOnClickListener(v->openFolder(folder.id));tile.setOnLongClickListener(null);
+                tile.setLongClickable(false);
+            }else{
+                String extra=subtitles.getOrDefault(uri,"");
+                details.setText(!extra.isEmpty()?extra:item.size>=0?size(item.size):"");
+                more.setImageDrawable(new FolioIcon(Kind.MORE,ink,dp(18)));
+                more.setContentDescription("Options for "+item.name);more.setOnClickListener(v->menu(v,item));
+                tile.setOnClickListener(v->startAt(item));tile.setOnLongClickListener(v->{menu(more,item);return true;});
+            }
             android.graphics.Bitmap b=cache.get(uri);
             if(b!=null){display(b);return;}
             picture.setScaleType(ImageView.ScaleType.CENTER);

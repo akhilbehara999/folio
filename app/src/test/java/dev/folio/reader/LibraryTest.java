@@ -107,18 +107,40 @@ public class LibraryTest {
             @Override public Cursor query(Uri uri,String[] cols,String sel,String[] args,String order){
                 MatrixCursor c=new MatrixCursor(cols);
                 String ext=video?".mp4":".mp3";
-                c.addRow(new Object[]{7,"Sunset"+ext,8000,122000,"Travel"});
-                c.addRow(new Object[]{8,"Night drive"+ext,9000,199000,"Road"});
+                String folder=video?"Camera":"Favourites";
+                String base=video?"DCIM/":"Music/";
+                c.addRow(new Object[]{7,"Sunset"+ext,8000,122000,video?folder:"Travel",base+folder+"/","external_primary"});
+                c.addRow(new Object[]{9,"Clip"+ext,8000,90000,video?"WhatsApp Video":"Road",video?"WhatsApp/Media/WhatsApp Video/":"Podcasts/","external_primary"});
+                c.addRow(new Object[]{8,"Night drive"+ext,9000,199000,video?folder:"Road",base+folder+"/","external_primary"});
+                c.addRow(new Object[]{11,"Movie"+ext,9000,200000,"Download","Download/","external_primary"});
+                c.addRow(new Object[]{12,"Old"+ext,5000,19000,folder,"Backup/"+folder+"/","external_primary"});
                 return c;
             }
         });
         try(var c=Robolectric.buildActivity(MediaLibrary.class,library(video)).setup()){
             MediaLibrary a=c.get();String name=video?"Sunset.mp4":"Sunset.mp3";
-            for(int i=0;i<200&&find(root(a),name)==null;i++){
+            String folder=video?"Camera":"Favourites",ext=video?".mp4":".mp3";
+            for(int i=0;i<200&&find(root(a),folder)==null;i++){
                 shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20));Thread.sleep(10);
             }
             layout(a,video?"videos":"music");
             if(video)assertNotNull(find(root(a),"Manage selected videos"));
+            assertNotNull(find(root(a),"4 folders"));
+            assertNull(find(root(a),name));
+            assertNotNull(find(root(a),video?"WhatsApp Video":"Podcasts"));
+            ((View)find(root(a),folder).getParent().getParent()).performClick();
+            layout(a,video?"camera":"favourites");
+            assertNotNull(find(root(a),"Night drive"+ext));
+            assertNull(find(root(a),"Old"+ext));
+            assertNull(find(root(a),"Clip"+ext));
+            EditText query=(EditText)find(root(a),"");
+            query.setText(video?"Night":"Road");
+            layout(a,video?"video-search":"artist-search");
+            assertNotNull(find(root(a),"Night drive"+ext));
+            assertNull(find(root(a),"Clip"+ext));
+            assertNull(find(root(a),name));
+            query.setText("");
+            layout(a,video?"camera":"favourites");
             View v=find(root(a),name);assertNotNull(v);
             ((View)v.getParent().getParent()).performClick();
             Intent open=shadowOf(a).getNextStartedActivity();
@@ -127,6 +149,15 @@ public class LibraryTest {
             ArrayList<Uri> files=open.getParcelableArrayListExtra("files");
             assertEquals(2,files.size());
             assertEquals("7",files.get(0).getLastPathSegment());
+            assertEquals("8",files.get(1).getLastPathSegment());
+            a.onBackPressed();layout(a,video?"folders":"music-folders");
+            assertNotNull(find(root(a),"4 folders"));
+            find(root(a),video?"All videos":"All music").performClick();
+            layout(a,video?"all-videos":"all-music");
+            assertNotNull(find(root(a),"Clip"+ext));
+            assertNotNull(find(root(a),name));
+            find(root(a),"Back").performClick();layout(a,video?"folders":"music-folders");
+            assertNotNull(find(root(a),"4 folders"));
         }
     }
     @Test public void indexedMusic()throws Exception{indexed(false);}

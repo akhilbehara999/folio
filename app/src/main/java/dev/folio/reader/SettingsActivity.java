@@ -45,7 +45,7 @@ public final class SettingsActivity extends StudioActivity {
         button("Manage device permissions",()->open(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))),false);
         button("Privacy policy",this::policy,false);
         button("Akhil Behara  ↗  Portfolio",()->open(new Intent(Intent.ACTION_VIEW,Uri.parse(PORTFOLIO))),false);
-        text("folio v1  ·  Build 17",13,muted,false).setGravity(Gravity.CENTER);
+        text("folio v1  ·  Build 18",13,muted,false).setGravity(Gravity.CENTER);
     }
     private void toggle(String title,String key,boolean def){
         int style=light?androidx.appcompat.R.style.Theme_AppCompat_Light_NoActionBar:androidx.appcompat.R.style.Theme_AppCompat_NoActionBar;
