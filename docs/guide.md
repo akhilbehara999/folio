@@ -2,6 +2,18 @@
 
 folio is a native Android file viewer for Android 8.0 and newer. Tap **Browse files** or choose a format from the home screen. You can also choose **folio** from another app’s **Open with** menu when Android offers it. Recent files stay available when the file provider grants ongoing access.
 
+## Music and video
+
+Open **Files → Music** or **Files → Videos**. Select one or several media files in the system picker. The queue accepts up to 100 items. Each library keeps its own 40 most recently opened items. A file shared temporarily by another app may need to be selected again.
+
+**Music** displays embedded artwork, title and artist when available. Tap the cover or play button to pause or resume. Previous restarts the current track after the first three seconds. Shuffle selects a different track when possible. Repeat loops the current track. The speed control spans 0.5× to 2× where supported. The volume slider controls your device’s media volume. Use **⋮ → Stop playback** to end background playback.
+
+**Videos** pause when the player leaves the screen. Tap the picture to show or hide controls. Double-tap the left or right side to jump ten seconds back or forward. Drag the timeline to seek. **Fit** keeps the whole image visible. **Fill** crops the edges to cover the display. The rotation button switches orientation. Reopening a video resumes near the saved position unless you reached the end.
+
+To rename a file, stop playback, open the corresponding library and tap **⋮ → Rename** beside the file. The extension is preserved. The original file changes name for other apps too. Some read-only or cloud providers do not allow this operation. Use **Remove from history** to hide an item without deleting it.
+
+folio uses Android’s built-in player. MP3, M4A, AAC, FLAC, Ogg, Opus, WAV, MP4, 3GP, WebM and MKV are common choices. MOV, AVI, HEVC, high-resolution video and unusual audio tracks depend on device support. A recognized extension does not guarantee a playable stream. DRM licenses, external subtitles and network streaming are outside this release. Playback is available in the regular media library. Private copies do not expose media to the system player.
+
 ## Supported previews
 
 | Files | Viewer |
@@ -121,6 +133,10 @@ For development, run `./gradlew assembleDebug`. Find the APK at `app/build/outpu
 ## Verification
 
 Robolectric runs Android 15 framework tests with synthetic documents. For the PDF tests, PDFBox replaces Android's native page renderer on the host. The tests cover opening files through a provider, local resource responses, PDF fallback, menu size, library navigation, gestures and stored spreadsheet values.
+
+The playback tests use a local test content provider and Robolectric’s simulated media engine. They verify type detection, queue navigation, library history, filename validation, play and pause, and both player screens. They do not decode actual audio or video.
+
+For a device smoke test, select two local tracks, lock the phone and use the Android media controls. Disconnect headphones and check that playback pauses. Test video seeking, rotation, backgrounding, resume and a file with an unsupported codec. Check that rename preserves the extension on a writable provider and reports an error on a read-only provider.
 
 With Python, PyMuPDF, Playwright and Chromium at /usr/bin/chromium, run these from the project root.
 

@@ -1,84 +1,88 @@
 <p align="center">
-  <img src="docs/folio.svg" width="960" alt="folio — Read, review and present on Android">
+  <img src="docs/folio.svg" width="960" alt="folio — Read, write, listen and watch on Android">
 </p>
-
-<h1 align="center">folio</h1>
 
 <p align="center">
-  A document reader for Android 8 and newer.<br>
-  Open PDFs, present slides and explore spreadsheets on your phone.
+  <strong>folio v1</strong> &nbsp; · &nbsp; Android 8.0+ &nbsp; · &nbsp; Native Java &nbsp; · &nbsp; No account required
 </p>
 <p align="center">
-  <a href="https://github.com/akhilbehara999/folio/blob/main/releases/1.4.0/folio-1.4.0.apk?raw=true"><strong>Download the APK</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1.4.0">Release notes</a> &nbsp; · &nbsp;
-  <a href="docs/guide.md">Reader guide</a>
+  <a href="https://github.com/akhilbehara999/folio/blob/v1/releases/v1/folio%20v1.apk?raw=true"><strong>Download folio v1.apk</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/akhilbehara999/folio/releases/tag/v1">Release notes</a> &nbsp; · &nbsp;
+  <a href="docs/guide.md">User guide</a> &nbsp; · &nbsp;
+  <a href="releases/v1/SHA256SUMS.txt">Checksums</a>
 </p>
 
-## Install 1.4.0
+**folio** brings documents, notes, music and video together on Android. Open a file from your device or cloud provider, pick up a presentation where you stopped, or listen to a queue of tracks while you read.
 
-| Your device | Download |
+## Install
+
+| Your device | Signed APK |
 | --- | --- |
-| First install or upgrading from a release APK | [folio-1.4.0.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.4.0/folio-1.4.0.apk?raw=true) |
-| Already using the 0.6 test build or an update APK | [folio-1.4.0-update.apk](https://github.com/akhilbehara999/folio/blob/main/releases/1.4.0/folio-1.4.0-update.apk?raw=true) |
+| First install or an existing release build | [folio v1.apk](https://github.com/akhilbehara999/folio/blob/v1/releases/v1/folio%20v1.apk?raw=true) |
+| Earlier test build or a previous update APK | [folio v1-update.apk](https://github.com/akhilbehara999/folio/blob/v1/releases/v1/folio%20v1-update.apk?raw=true) |
 
-Open the downloaded file and choose **Install** or **Update**. Both APKs have the same features. The update APK uses the earlier test certificate for compatibility.
+Open the downloaded APK and choose **Install** or **Update**. Both builds contain the same features. The second uses the earlier test certificate to preserve its upgrade path. Android identifies v1 as build 16, which updates build 15 (1.4.0).
 
-> If Android reports a signature conflict, try the other APK. Uninstalling can permanently erase encrypted private copies. Export them first.
+> **Keep your current installation.** If Android reports a signature conflict, try the other APK. Clearing storage or uninstalling can permanently erase notes, private files and vault keys.
 
-## New in 1.4.0
+## Music and video
 
-- **Files → Notes** gives you a searchable notebook with headings, tasks, lists, quotes, code and dividers. Move blocks, pin a note or export Markdown.
-- **Files → Batch processing** resizes, compresses or converts several files in one run. Choose a destination folder and review results for each file.
-- **Saved → Private copies** now uses a four-digit PIN. Unlock once with your previous password to choose a PIN. Keep the recovery answer secret.
-- Write a private note directly, or use **Copy to private** to keep both versions. **Move to private** removes the local note after encryption succeeds.
+<img align="right" width="170" src="docs/music.png" alt="Music controls in the folio Android test screen">
 
-[Notes and batch guide](docs/guide.md#notes) · [Vault recovery](docs/guide.md#private-copies)
+From **Files**, open **Music** or **Videos**. Choose one file or select several to build a queue. You can also use **Home → Browse files** or Android’s **Open with** menu.
 
-## File tools
-
-Open **Files** for notes and file tools that work on your device. Preview the result and save a separate copy. Find encrypted copies under **Saved → Private copies**.
-
-| Tool | What you can do |
+| Music | Video |
 | --- | --- |
-| **Image resizer** | Enter pixel dimensions, lock the aspect ratio or choose a percentage. |
-| **File compressor** | Reduce images, PDFs and supported documents in their original formats. Compare sizes before saving. |
-| **Image converter** | Convert between JPG, JPEG, PNG and PDF. Export one PDF page or a folder of numbered images. |
+| Embedded artwork and an adaptive color background | Full-screen playback with controls that fade away |
+| Play, pause, scrub, shuffle and repeat one | Tap to reveal controls and double-tap either side to skip ten seconds |
+| Adjust speed, volume and queue position | Switch between fit and fill, rotate and adjust speed |
+| Background audio and Android media controls | Pause when leaving the player and resume saved positions |
 
-PDF compression turns pages into images, so the copy loses searchable text, links and forms. Some files are already too compact to shrink further. Check the [supported formats and limits](docs/guide.md#file-tools) before processing important files.
+The **⋮** menu beside a recent track or video includes **Play**, **Rename**, **Share**, **File details** and **Remove from history**. Rename changes the actual document and requires a writable provider. Removing a history entry leaves the source intact.
 
-## Start reading
+Common audio formats include MP3, AAC, M4A, WAV, FLAC, Ogg and Opus. Common video containers include MP4, WebM, MKV and 3GP. Playback depends on the streams inside the file and the codecs available on your Android device. See the [playback guide](docs/guide.md#music-and-video) for limits.
 
-Tap **Browse files** or select **folio** from Android’s **Open with** menu. Pinch to zoom, tap **Fit** to reset the view, and use the four-square tools button for controls specific to the open file.
+<br clear="right">
 
-| File type | What you can do |
+## Documents and reading
+
+| Open | What you can do |
 | --- | --- |
-| **PDF** | Scroll vertically, jump to a page, bookmark passages and draw notes. |
-| **PowerPoint** · PPTX | Swipe through slides, browse thumbnails, read presenter notes and start timed playback. |
-| **Word** · DOCX | View formatted pages, tables and images, or switch to a mobile reading layout. |
-| **Spreadsheets** · XLSX, CSV, TSV | Fit columns to the screen, freeze headers, filter rows and copy ranges. |
-| **Books and text** · EPUB, TXT, Markdown | Adjust text size, use night mode and resume reading. |
-| **Images and archives** | Zoom into photos or inspect the contents of ZIP and supported RAR files. |
+| **PDF** | Scroll vertically, zoom, bookmark pages and draw annotations. |
+| **Word** · DOCX | View formatted pages, tables and images or switch to a mobile reading layout. |
+| **PowerPoint** · PPTX | Browse slides, read presenter notes, start timed playback and point with the laser tool. |
+| **Sheets** · XLSX, CSV, TSV | Fit columns to the screen, freeze headers, filter rows and copy ranges. |
+| **Books and text** · EPUB, TXT, Markdown | Adjust text size, use night reading and resume a chapter. |
+| **Images and archives** | Zoom into photos, browse CBZ or list the contents of ZIP and supported RAR archives. |
 
-### Present with the laser pointer
+Complex Office documents can render differently from the original. PDF search and read-aloud require Android 15 or newer. [Full preview matrix](docs/guide.md#supported-previews)
 
-Open a PPTX file and choose **⋮ → Presentation controls → Laser pointer**. Drag across the slide to point. Lift your finger to resume navigation or press **Back** to exit pointer mode.
+## Notes and file tools
 
-Version 1.0.1 fixes a crash when a touch ends or Android cancels it. The launcher also uses an adaptive icon for round, square and themed Android launchers.
+- **Notes** — Write with headings, lists, tasks, quotes, code and dividers. Move blocks, pin a note, search its text or export Markdown.
+- **Private copies** — Use a four-digit PIN and a separate recovery answer. Create encrypted notes or choose **Copy to private** or **Move to private** for existing notes.
+- **Image resizer** — Enter dimensions, keep the aspect ratio or scale by a percentage.
+- **Image converter** — Convert still images to JPG, PNG or PDF and export PDF pages as images.
+- **File compressor** — Save smaller copies of supported images, PDFs, Office files, EPUB, CBZ and JSON. PDF compression flattens text and forms into images.
+- **Batch processing** — Apply one operation to several inputs, select an output folder and review the result for each file.
 
-## Privacy and compatibility
+[File tools and limits](docs/guide.md#file-tools) · [Notes](docs/guide.md#notes) · [Private storage and recovery](docs/guide.md#private-copies)
 
-The reader works without an account and requests no internet permission. Android’s file picker gives access to the documents you choose. Cloud providers, scanning and text recognition may require their own network access or component downloads.
+## Privacy
 
-Complex Office layouts can differ from the original. PDF text search and read-aloud require Android 15 or newer. See the [format limits and device requirements](docs/guide.md#device-requirements) for private storage, scanning and optional on-device AI.
+folio uses Android’s system picker to access files you select. It requests no internet permission or broad storage access. Cloud providers, scanning and optional language features may use their own services. Regular notes and recent items are stored locally. Media playback can show titles and artwork on Android’s lock screen.
 
-## Build from source
+Private copies use encrypted storage backed by Android Keystore. Each private file is limited to 12 MiB. Keep independent backups and choose a recovery answer others cannot guess. Exported copies are readable outside the vault.
 
-Install JDK 17 and Android SDK Platform 35. Open the project in Android Studio or run these commands from the repository root.
+## Build and test
+
+Use JDK 17, Android SDK Platform 35 and the included Gradle wrapper. Open the project in Android Studio or run the following commands from the repository root.
 
 ```sh
-./gradlew testDebugUnitTest lintRelease assembleDebug
+./gradlew testDebugUnitTest lintRelease
+./gradlew assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Release signing keys are kept outside the repository.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Release signing keys are kept outside this repository. The test suite uses Robolectric and simulated Android media playback. Device testing is still needed for hardware codecs, audio routing, file providers and Android Keystore.
 
-[Testing guide](docs/guide.md#verification) · [Office viewer dependencies](app/src/main/assets/office/vendor/README.md) · [Manrope font license](app/src/main/assets/Manrope-OFL.txt)
+[Verification guide](docs/guide.md#verification) · [Office viewer dependencies](app/src/main/assets/office/vendor/README.md) · [Manrope font license](app/src/main/assets/Manrope-OFL.txt)

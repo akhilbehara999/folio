@@ -9,7 +9,7 @@ import android.graphics.drawable.Drawable;
 
 /** The reader's line icons use a shared 24-unit grid. */
 final class FolioIcon extends Drawable {
-    enum Kind { PDF, WORD, SLIDES, SHEET, BOOK, IMAGE, TEXT, FOLDER, BACK, PREVIOUS, NEXT,
+    enum Kind { MUSIC, VIDEO, QUEUE, SKIP, REWIND, REPEAT, SHUFFLE, VOLUME, PDF, WORD, SLIDES, SHEET, BOOK, IMAGE, TEXT, FOLDER, BACK, PREVIOUS, NEXT,
         SHIELD, STAR, SORT, TRASH, PENCIL, EXPORT, INFO, EYE, LOCK, RESIZE, COMPRESS, CONVERT, TOOLS, SCAN, SEARCH, THEME, MORE, FIT, ROTATE, PLAY, PAUSE, PLUS, MINUS }
 
     private final Kind kind;
@@ -132,6 +132,38 @@ final class FolioIcon extends Drawable {
                 line(canvas, 7, 1, 11, 2, 9, 6);
                 canvas.drawArc(2, 2, 22, 22, 15, 64, false, ink);
                 line(canvas, 17, 23, 13, 22, 15, 18);
+            }
+            case MUSIC -> {
+                line(canvas,9,17,9,6,20,3,20,14);
+                line(canvas,9,10,20,7);
+                ink.setStyle(Paint.Style.FILL);
+                canvas.drawOval(2,15,10,21,ink);canvas.drawOval(13,12,21,18,ink);
+            }
+            case VIDEO -> {
+                canvas.drawRoundRect(2,5,22,19,4,4,ink);
+                line(canvas,10,9,15,12,10,15,10,9);
+            }
+            case QUEUE -> {
+                line(canvas,3,5,21,5);line(canvas,3,11,14,11);line(canvas,3,17,11,17);
+                line(canvas,17,14,21,17,17,20,17,14);
+            }
+            case SKIP, REWIND -> {
+                if(kind==Kind.REWIND)canvas.scale(-1,1,12,12);
+                ink.setStyle(Paint.Style.FILL);
+                line(canvas,4,5,15,12,4,19,4,5);
+                canvas.drawRoundRect(16,5,19,19,1,1,ink);
+            }
+            case REPEAT -> {
+                line(canvas,3,11,3,6,20,6,17,3);line(canvas,20,6,17,9);
+                line(canvas,21,13,21,18,4,18,7,21);line(canvas,4,18,7,15);
+            }
+            case SHUFFLE -> {
+                line(canvas,3,6,7,6,16,18,21,18,18,15);line(canvas,21,18,18,21);
+                line(canvas,3,18,7,18,10,14);line(canvas,14,10,16,6,21,6,18,3);line(canvas,21,6,18,9);
+            }
+            case VOLUME -> {
+                line(canvas,3,9,7,9,12,5,12,19,7,15,3,15,3,9);
+                canvas.drawArc(6,6,18,18,-40,80,false,ink);canvas.drawArc(2,2,22,22,-40,80,false,ink);
             }
             case PLAY -> {
                 ink.setStyle(Paint.Style.FILL);

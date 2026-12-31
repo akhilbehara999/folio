@@ -338,6 +338,8 @@ public final class MainActivity extends Activity {
         List<Recent> recent = history();
         if (tab == 2) recent.removeIf(f -> !saved(f.uri()));
         if (tab == 1) {
+            toolCard(content,"Music",Kind.MUSIC,0xff748f,"Listen to tracks and build a play queue");
+            toolCard(content,"Videos",Kind.VIDEO,0x61d6cf,"Watch videos and resume where you left off");
             toolCard(content,"Notes",Kind.PENCIL,0xffba60,"Write, organize and protect your notes");
             toolCard(content,"Batch processing",Kind.TOOLS,0x50bffc,"Resize, compress or convert several files");
             toolCard(content, FileTools.RESIZE, Kind.RESIZE, 0x498eff,
@@ -379,6 +381,7 @@ public final class MainActivity extends Activity {
 
     private void launchTool(String name){
         startActivity(new Intent(this, switch(name){
+                    case "Music", "Videos" -> MediaLibrary.class;
                     case "Notes" -> NotesActivity.class;
                     case "Batch processing" -> BatchActivity.class;
                     case "Private copies" -> VaultActivity.class;
@@ -563,6 +566,15 @@ public final class MainActivity extends Activity {
             Info info = new Info("File", null, Format.UNKNOWN);
             try {
                 info = describe(uri);
+                String media=MediaLibrary.type(info.name(),info.mime());
+                if(media!=null){
+                    runOnUiThread(()->{
+                        if(ticket!=job||isDestroyed()||isFinishing())return;
+                        showHome();
+                        MediaLibrary.play(this,java.util.Collections.singletonList(uri),media.equals("Videos"));
+                    });
+                    return;
+                }
                 Document opened = load(uri, info);
                 runOnUiThread(() -> {
                     if (ticket != job || isDestroyed()) {
@@ -1989,6 +2001,8 @@ public final class MainActivity extends Activity {
         shortcuts.add(new Shortcut(FileTools.RESIZE,"dimensions pixels scale photo jpg png",Kind.RESIZE,()->launchTool(FileTools.RESIZE)));
         shortcuts.add(new Shortcut(FileTools.COMPRESS,"reduce size pdf docx photos pptx jpg",Kind.COMPRESS,()->launchTool(FileTools.COMPRESS)));
         shortcuts.add(new Shortcut(FileTools.CONVERT,"pdf jpeg jpg png webp",Kind.CONVERT,()->launchTool(FileTools.CONVERT)));
+        shortcuts.add(new Shortcut("Music","audio song listen player mp3 wav flac",Kind.MUSIC,()->launchTool("Music")));
+        shortcuts.add(new Shortcut("Videos","movies watch player mp4 webm mkv",Kind.VIDEO,()->launchTool("Videos")));
         shortcuts.add(new Shortcut("Notes","write checklist markdown notebook",Kind.PENCIL,()->launchTool("Notes")));
         shortcuts.add(new Shortcut("Batch processing","multiple resize convert compress",Kind.TOOLS,()->launchTool("Batch processing")));
         shortcuts.add(new Shortcut("Private copies","vault password pin lock recovery",Kind.LOCK,()->launchTool("Private copies")));
